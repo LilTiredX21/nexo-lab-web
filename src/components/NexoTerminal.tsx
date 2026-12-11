@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
-import { BUILDS } from "@/data/builds";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BUILDS, type PartRole, type PriceTag } from "@/data/builds";
 import { CPUS } from "@/data/cpus";
+import { GLOSSARY_CATEGORIES, GLOSSARY_TERMS, type GlossaryCategory } from "@/data/glossary";
 import { GPUS } from "@/data/gpus";
 import { DATA_VERIFIED_AT, SOURCES } from "@/data/sources";
+import { CHANNEL_VIDEOS } from "@/data/videos";
 import { hasAffiliateConfig } from "@/lib/affiliate";
 import { DECODE_EXAMPLES, decodeModel } from "@/lib/decode";
 import {
@@ -21,30 +23,93 @@ import {
 import { NexoMark } from "./NexoMark";
 import { Bar, BuyLinks, Panel, Stat, usd } from "./ui";
 
-type Mode = "decode" | "check" | "compare" | "builds";
+type Mode = "builds" | "learn" | "decode" | "check" | "compare";
+type RegionFilter = "ALL" | "CO" | "MX" | "AR" | "US";
 
-const MODES: { id: Mode; key: string; name: string; cmd: string }[] = [
-  { id: "decode", key: "01 // NOMENCLATURA", name: "$ nexo decode", cmd: "nexo decode --model" },
-  { id: "check", key: "02 // AUDITORÍA", name: "$ nexo check", cmd: "nexo check --bottleneck --vram" },
-  { id: "compare", key: "03 // CARA A CARA", name: "$ nexo compare", cmd: "nexo compare --benchmark" },
-  { id: "builds", key: "04 // PRESUPUESTOS", name: "$ nexo builds", cmd: "nexo builds --tier=2026" },
+const REGION_OPTIONS: { id: RegionFilter; label: string; note: string }[] = [
+  { id: "ALL", label: "TODOS", note: "Todas las regiones verificadas" },
+  { id: "CO", label: "CO · COP", note: "TRM ref. ~$3,500 COP" },
+  { id: "MX", label: "MX · MXN", note: "TC ref. ~$19.8 MXN" },
+  { id: "AR", label: "AR · ARS", note: "TC ref. ~$1,620 ARS" },
+  { id: "US", label: "US · USD", note: "Amazon US ref. (ZIP 33101)" },
 ];
 
-export function NexoTerminal() {
-  const [mode, setMode] = useState<Mode>("decode");
+const MODES: { id: Mode; key: string; name: string; cmd: string }[] = [
+  { id: "builds", key: "01 // PRESUPUESTOS", name: "$ nexo builds", cmd: "nexo builds --tier=2026" },
+  { id: "learn", key: "02 // APRENDE", name: "$ nexo learn", cmd: "nexo learn --basico" },
+  { id: "decode", key: "03 // NOMENCLATURA", name: "$ nexo decode", cmd: "nexo decode --model" },
+  { id: "check", key: "04 // AUDITORÍA", name: "$ nexo check", cmd: "nexo check --bottleneck --vram" },
+  { id: "compare", key: "05 // CARA A CARA", name: "$ nexo compare", cmd: "nexo compare --benchmark" },
+];
 
-  // 01: decode state
+const ROLE_TO_GLOSSARY: Record<PartRole, GlossaryCategory> = {
+  CPU: "CPU",
+  GPU: "GPU",
+  BOARD: "BOARD",
+  RAM: "RAM",
+  SSD: "SSD",
+  PSU: "PSU",
+  CASE: "CASE",
+};
+
+const normText = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+function formatLocalEstimate(usdAmount: number, region: RegionFilter): string | null {
+  if (region === "CO") return `~$${((usdAmount * 3500) / 1_000_000).toFixed(2)}M COP ref. TRM`;
+  if (region === "MX") return `~$${(Math.round((usdAmount * 19.8) / 100) * 100).toLocaleString("en-US")} MXN ref.`;
+  if (region === "AR") return `~$${((usdAmount * 1620) / 1_000_000).toFixed(2)}M ARS ref.`;
+  return null;
+}
+
+function getVisiblePrices(prices: PriceTag[], region: RegionFilter): { items: (PriceTag & { match?: boolean })[]; fallback: boolean } {
+  if (region === "ALL") return { items: prices, fallback: false };
+  const exact = prices.filter((p) => p.region === region);
+  const used = prices.filter((p) => p.region === "USADA");
+  if (exact.length > 0) {
+    return {
+      items: [...exact.map((p) => ({ ...p, match: true })), ...used],
+      fallback: false,
+    };
+  }
+  return { items: prices, fallback: true };
+}
+
+function parseCost(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  const n = Number.parseFloat(cleaned);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function NexoTerminal() {
+  const [mode, setMode] = useState<Mode>("builds");
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  // 02: learn (glossary) state
+  const [learnCat, setLearnCat] = useState<"ALL" | GlossaryCategory>("ALL");
+  const [learnQuery, setLearnQuery] = useState<string>("");
+  const [onlyEssential, setOnlyEssential] = useState<boolean>(false);
+  const [openTerms, setOpenTerms] = useState<Record<string, boolean>>({});
+
+  // 03: decode state
   const [query, setQuery] = useState<string>("RTX 5070 Ti");
   const [activeSeg, setActiveSeg] = useState<number>(0);
   const decoded = useMemo(() => decodeModel(query), [query]);
 
-  // 02: check state
+  // 04: check state
   const [checkCpuId, setCheckCpuId] = useState<string>("r5-7600");
   const [checkGpuId, setCheckGpuId] = useState<string>("rtx-4060");
   const [checkRam, setCheckRam] = useState<number>(16);
   const [checkRes, setCheckRes] = useState<Resolution>("1440p");
+  const [ruleBoard, setRuleBoard] = useState<string>("");
+  const [ruleRam, setRuleRam] = useState<string>("");
+  const [ruleGpu, setRuleGpu] = useState<string>("");
 
-  // 03: compare state
+  // 05: compare state
   const [cmpKind, setCmpKind] = useState<"GPU" | "CPU">("GPU");
   const [cmpRes, setCmpRes] = useState<Resolution>("1440p");
   const [gpuAId, setGpuAId] = useState<string>("rx-9060-xt-16");
@@ -52,7 +117,8 @@ export function NexoTerminal() {
   const [cpuAId, setCpuAId] = useState<string>("r7-9800x3d");
   const [cpuBId, setCpuBId] = useState<string>("cu9-285k");
 
-  // 04: builds state
+  // 01: builds state
+  const [region, setRegion] = useState<RegionFilter>("ALL");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedRoutes, setSelectedRoutes] = useState<Record<string, string>>(() =>
     Object.fromEntries(BUILDS.map((b) => [b.id, b.defaultRouteId]))
@@ -67,6 +133,10 @@ export function NexoTerminal() {
       const tab = params.get("tab")?.toLowerCase();
       if (h === "#presupuestos" || h === "#builds" || tab === "builds" || tab === "presupuestos") {
         setMode("builds");
+      } else if (h === "#aprende" || h === "#learn" || h === "#glosario" || tab === "learn" || tab === "aprende") {
+        setMode("learn");
+      } else if (h === "#decode" || h === "#nomenclatura" || tab === "decode") {
+        setMode("decode");
       } else if (tab === "check" || h === "#auditoria") {
         setMode("check");
       } else if (tab === "compare" || h === "#comparar") {
@@ -78,8 +148,49 @@ export function NexoTerminal() {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("hashchange", syncTabFromUrl);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  const filteredTerms = useMemo(() => {
+    const q = normText(learnQuery.trim());
+    return GLOSSARY_TERMS.filter((t) => {
+      if (learnCat !== "ALL" && t.category !== learnCat) return false;
+      if (onlyEssential && t.level !== "ESENCIAL") return false;
+      if (!q) return true;
+      return normText(`${t.term} ${t.shortTag} ${t.simple} ${t.analogy} ${t.category}`).includes(q);
+    });
+  }, [learnCat, learnQuery, onlyEssential]);
+
+  const ruleCheck = useMemo(() => {
+    const board = parseCost(ruleBoard);
+    const ram = parseCost(ruleRam);
+    const gpu = parseCost(ruleGpu);
+    if (gpu <= 0 || board + ram <= 0) return null;
+    const combo = board + ram;
+    const ratioPct = Math.round((combo / gpu) * 100);
+    const level: "ok" | "warn" | "crit" = ratioPct >= 100 ? "crit" : ratioPct >= 68 ? "warn" : "ok";
+    return { board, ram, gpu, combo, ratioPct, level };
+  }, [ruleBoard, ruleRam, ruleGpu]);
+
+  function scrollToPanel() {
+    panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function openGlossary(cat: "ALL" | GlossaryCategory, searchTerm = "") {
+    setLearnCat(cat);
+    setLearnQuery(searchTerm);
+    setOnlyEssential(false);
+    setMode("learn");
+    if (searchTerm) {
+      const q = normText(searchTerm);
+      const hits = Object.fromEntries(
+        GLOSSARY_TERMS.filter((t) => normText(t.term).includes(q)).map((t) => [t.id, true])
+      );
+      setOpenTerms((prev) => ({ ...prev, ...hits }));
+    }
+    scrollToPanel();
+  }
 
   const checkCpu = CPUS.find((c) => c.id === checkCpuId) ?? CPUS[0];
   const checkGpu = GPUS.find((g) => g.id === checkGpuId) ?? GPUS[0];
@@ -101,16 +212,17 @@ export function NexoTerminal() {
     setCheckRam(ramGb);
     setCheckRes(res);
     setMode("check");
+    scrollToPanel();
   }
 
   return (
-    <main className="shell">
+    <main id="top" className="shell">
       <header className="topbar">
         <a href="#top" className="brand">
           <NexoMark />
           <span className="brand-name">NEXO LAB</span>
         </a>
-        <span className="handle">@NexoLabCO21 // CLI v1.0</span>
+        <span className="handle">@NexoLabCO21 // CLI v2.0</span>
       </header>
 
       <section className="hero">
@@ -118,12 +230,22 @@ export function NexoTerminal() {
           DECODIFICA TU <span className="dim">HARDWARE.</span>
         </h1>
         <p>
-          Presupuestos reales dic 2026 con alternativas por país, traductor de GPUs/CPUs y auditor de cuello de botella
-          con datos verificados ({DATA_VERIFIED_AT}).
+          Presupuestos reales dic 2026 por país, glosario desde cero para entender cada pieza (SSD, +12V, VRAM, RAM),
+          traductor de modelos y auditor de cuello de botella ({DATA_VERIFIED_AT}).
         </p>
         <div className="row" style={{ marginTop: 14 }}>
-          <button type="button" className="btn" onClick={() => setMode("builds")}>
-            [ VER 3 PRESUPUESTOS DIC 2026 → ]
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setMode("builds");
+              scrollToPanel();
+            }}
+          >
+            [ VER 3 PRESUPUESTOS → ]
+          </button>
+          <button type="button" className="btn ghost" onClick={() => openGlossary("ALL")}>
+            [ APRENDE LO BÁSICO ]
           </button>
           <span className="cmd" style={{ marginTop: 0 }}>
             <b>$</b> {activeMeta.cmd}
@@ -131,6 +253,8 @@ export function NexoTerminal() {
           </span>
         </div>
       </section>
+
+      <div ref={panelRef} id="panel-root" style={{ scrollMarginTop: 14 }} />
 
       <nav className="tabs" role="tablist" aria-label="Herramientas Nexo Lab">
         {MODES.map((m) => (
@@ -147,6 +271,169 @@ export function NexoTerminal() {
           </button>
         ))}
       </nav>
+
+      {/* ────────────────── 02: LEARN (GLOSARIO) ────────────────── */}
+      {mode === "learn" ? (
+        <Panel
+          title="nexo.learn.glosario"
+          badge={`[ ${filteredTerms.length} / ${GLOSSARY_TERMS.length} CONCEPTOS ]`}
+          inverted
+        >
+          <div className="stack">
+            <div className="market-banner">
+              <p>
+                <b>EMPIEZA DESDE CERO:</b> Si ves siglas como <b>NVMe PCIe 4.0</b>, <b>riel +12V</b>, <b>VRAM</b>,{" "}
+                <b>VRM</b> o <b>EXPO/XMP</b> y no sabes si importan al comprar, aquí tienes cada término traducido a
+                español simple con analogía, qué buscar y qué evitar.
+              </p>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={onlyEssential}
+                onClick={() => setOnlyEssential((v) => !v)}
+              >
+                {onlyEssential ? "[ ✓ SOLO ESENCIALES ]" : "[ FILTRAR: SOLO ESENCIALES ]"}
+              </button>
+            </div>
+
+            <div className="field">
+              <label htmlFor="learn-search" className="label">
+                Busca cualquier término o componente
+              </label>
+              <div className="prompt">
+                <span>$ learn</span>
+                <input
+                  id="learn-search"
+                  className="input"
+                  value={learnQuery}
+                  onChange={(e) => setLearnQuery(e.target.value)}
+                  placeholder="Ej. nvme, pcie 3.0, +12v, vram, cl30, expo, vrm, airflow..."
+                />
+              </div>
+            </div>
+
+            <div className="row" role="group" aria-label="Filtrar por componente">
+              {GLOSSARY_CATEGORIES.map((c) => {
+                const count =
+                  c.id === "ALL"
+                    ? GLOSSARY_TERMS.length
+                    : GLOSSARY_TERMS.filter((t) => t.category === c.id).length;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={learnCat === c.id}
+                    onClick={() => setLearnCat(c.id)}
+                  >
+                    {c.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredTerms.length === 0 ? (
+              <div className="stat">
+                <span className="label">[ SIN RESULTADOS ]</span>
+                <p className="text" style={{ marginTop: 4 }}>
+                  No encontramos &ldquo;{learnQuery}&rdquo;. Prueba con <b>NVMe</b>, <b>+12V</b>, <b>VRAM</b>,{" "}
+                  <b>DDR5</b>, <b>VRM</b> o limpia los filtros.
+                </p>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  style={{ marginTop: 10 }}
+                  onClick={() => {
+                    setLearnCat("ALL");
+                    setLearnQuery("");
+                    setOnlyEssential(false);
+                  }}
+                >
+                  [ VER TODOS LOS TÉRMINOS ]
+                </button>
+              </div>
+            ) : (
+              <div className="learn-grid">
+                {filteredTerms.map((item) => {
+                  const autoExpand = learnQuery.trim().length > 0 || learnCat !== "ALL";
+                  const isOpen = openTerms[item.id] ?? autoExpand;
+                  return (
+                    <article key={item.id} className="learn-card">
+                      <div className="row" style={{ justifyContent: "space-between", gap: 6 }}>
+                        <span className="part-role">[ {item.category} ]</span>
+                        <span className={`cond-badge${item.level === "ESENCIAL" ? " ok" : ""}`}>
+                          {item.level}
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="learn-title">{item.term}</h3>
+                        <div className="learn-sub">{item.shortTag}</div>
+                      </div>
+                      <p className="text">{item.simple}</p>
+
+                      {isOpen ? (
+                        <div className="learn-details">
+                          <div className="learn-row analogy">
+                            <span>EN SIMPLE //</span>
+                            <p>{item.analogy}</p>
+                          </div>
+                          <div className="learn-row good">
+                            <span>✓ QUÉ BUSCAR //</span>
+                            <p>{item.lookFor}</p>
+                          </div>
+                          <div className="learn-row bad">
+                            <span>✕ QUÉ EVITAR //</span>
+                            <p>{item.avoid}</p>
+                          </div>
+                          <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
+                            {item.relatedMode ? (
+                              <button
+                                type="button"
+                                className="alt-toggle"
+                                onClick={() => {
+                                  setMode(item.relatedMode!);
+                                  scrollToPanel();
+                                }}
+                              >
+                                {item.relatedMode === "builds"
+                                  ? "[ APLICAR EN PRESUPUESTOS → ]"
+                                  : item.relatedMode === "check"
+                                    ? "[ PROBAR EN AUDITOR → ]"
+                                    : item.relatedMode === "decode"
+                                      ? "[ IR AL TRADUCTOR → ]"
+                                      : "[ COMPARAR PIEZAS → ]"}
+                              </button>
+                            ) : (
+                              <span />
+                            )}
+                            <button
+                              type="button"
+                              className="alt-toggle"
+                              aria-expanded={true}
+                              onClick={() => setOpenTerms((prev) => ({ ...prev, [item.id]: false }))}
+                            >
+                              [ − RESUMIR ]
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="alt-toggle"
+                          aria-expanded={false}
+                          onClick={() => setOpenTerms((prev) => ({ ...prev, [item.id]: true }))}
+                        >
+                          [ + ANALOGÍA, QUÉ BUSCAR Y QUÉ EVITAR ]
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </Panel>
+      ) : null}
 
       {/* ────────────────── 01: DECODE ────────────────── */}
       {mode === "decode" ? (
@@ -384,7 +671,23 @@ export function NexoTerminal() {
                     : `${checkResult.limiter} (${Math.round(checkResult.bottleneckPct)}%)`
                 }
               />
-              <Stat label="[ FUENTE RECOMENDADA ]" value={`${checkResult.psu} W (80+ Gold/Bronze)`} />
+              <div className="stat">
+                <div className="row" style={{ justifyContent: "space-between", gap: 6 }}>
+                  <span className="label">[ FUENTE REAL (+12V) ]</span>
+                  <button
+                    type="button"
+                    className="role-help"
+                    onClick={() => openGlossary("PSU", "+12V")}
+                    title="Aprender qué es el riel +12V real"
+                  >
+                    ? +12V
+                  </button>
+                </div>
+                <b>{checkResult.psu} W reales</b>
+                <span className="muted" style={{ fontSize: 11 }}>
+                  DC-to-DC / Cybenetics o 80+
+                </span>
+              </div>
             </div>
 
             <div className="stack">
@@ -416,6 +719,116 @@ export function NexoTerminal() {
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="rule-box">
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <span className="label">REGLA ANTI-ERROR // CUALQUIER MONEDA (COP, MXN, ARS O USD)</span>
+                  <div className="learn-title" style={{ marginTop: 2 }}>
+                    ¿Placa madre + RAM cuestan más que tu gráfica?
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => {
+                      setRuleBoard("190");
+                      setRuleRam("600");
+                      setRuleGpu("520");
+                    }}
+                  >
+                    [ EJEMPLO ]
+                  </button>
+                  {ruleBoard || ruleRam || ruleGpu ? (
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setRuleBoard("");
+                        setRuleRam("");
+                        setRuleGpu("");
+                      }}
+                    >
+                      [ LIMPIAR ]
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="rule-board" className="label">
+                    Precio placa madre
+                  </label>
+                  <input
+                    id="rule-board"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleBoard}
+                    onChange={(e) => setRuleBoard(e.target.value)}
+                    placeholder="Ej. 165 o 650000"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rule-ram" className="label">
+                    Precio memoria RAM
+                  </label>
+                  <input
+                    id="rule-ram"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleRam}
+                    onChange={(e) => setRuleRam(e.target.value)}
+                    placeholder="Ej. 220 o 900000"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rule-gpu" className="label">
+                    Precio tarjeta gráfica
+                  </label>
+                  <input
+                    id="rule-gpu"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleGpu}
+                    onChange={(e) => setRuleGpu(e.target.value)}
+                    placeholder="Ej. 750 o 2800000"
+                  />
+                </div>
+              </div>
+              {ruleCheck ? (
+                <div className={`alert ${ruleCheck.level === "crit" ? "crit" : ""}`}>
+                  <span className="alert-lv">
+                    {ruleCheck.level === "crit"
+                      ? `[ MAL REPARTIDO · ${ruleCheck.ratioPct}% ]`
+                      : ruleCheck.level === "warn"
+                        ? `[ ZONA LÍMITE · ${ruleCheck.ratioPct}% ]`
+                        : `[ BALANCEADO ✓ · ${ruleCheck.ratioPct}% ]`}
+                  </span>
+                  <div>
+                    <b>
+                      {ruleCheck.level === "crit"
+                        ? "Estás gastando igual o más en placa + RAM que en la tarjeta gráfica."
+                        : ruleCheck.level === "warn"
+                          ? "Placa + RAM se acercan mucho al valor de la gráfica."
+                          : "Buen reparto: la mayor parte de tu inversión se va a generar FPS reales."}
+                    </b>
+                    <p>
+                      {ruleCheck.level === "crit"
+                        ? "Baja a una base DDR4 o una placa serie B más sencilla y pasa esa diferencia directo a la GPU."
+                        : ruleCheck.level === "warn"
+                          ? "Revisa si cambiar DDR5 por DDR4 o recortar extras de placa te permite saltar a 12–16 GB de VRAM."
+                          : "Confirma ahora que la fuente entregue los watts reales en el riel +12V y que la RAM sea de 2 módulos (Dual Channel)."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="muted" style={{ fontSize: 12 }}>
+                  Escribe los tres precios en la misma moneda para comprobar en segundos si tu cotización está bien
+                  equilibrada.
+                </p>
+              )}
             </div>
 
             {checkResult.gpuUpgrades.length > 0 ? (
@@ -716,29 +1129,63 @@ export function NexoTerminal() {
         </Panel>
       ) : null}
 
-      {/* ────────────────── 04: BUILDS ────────────────── */}
+      {/* ────────────────── 01: BUILDS ────────────────── */}
       {mode === "builds" ? (
         <Panel title="nexo.builds.dic2026" badge="[ 3 NIVELES // PRECIOS REALES DIC 2026 ]" inverted>
           <div className="market-banner">
             <p>
-              <b>MERCADO DIC 2026:</b> 32 GB DDR5 ronda <b>US$470–$540</b> (y $2.4M–$2.7M COP) y 1 TB SSD ronda{" "}
-              <b>US$146–$175</b>. Por eso arrancamos con 500 GB en entrada y DDR4 en gama media para proteger la GPU.{" "}
+              <b>MERCADO DIC 2026:</b> 32 GB DDR5 ronda <b>US$470–$540</b> (y $545–$760 equiv. LATAM) y 1 TB SSD ronda{" "}
+              <b>US$146–$175</b>. Arrancamos con 500 GB en entrada y DDR4 en gama media para proteger tu GPU.{" "}
               <span className="muted">
-                Referencias aproximadas consultadas en Amazon US, Colombia y México (sin enlaces de afiliado).
+                Referencias aproximadas en Amazon US, Colombia, México y Argentina (sin enlaces de afiliado).
               </span>
             </p>
-            <span className="badge">[ TRM REF: ~$3,500 COP · ~$19.8 MXN ]</span>
+            <button type="button" className="alt-toggle" onClick={() => openGlossary("ALL")}>
+              [ ? ¿NO ENTIENDES UNA SIGLA? ]
+            </button>
+          </div>
+
+          <div className="country-bar" role="group" aria-label="Filtrar precios por país">
+            <div className="row" style={{ gap: 6 }}>
+              <span className="label">Tu país:</span>
+              {REGION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={region === opt.id}
+                  onClick={() => setRegion(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="muted" style={{ fontSize: 11 }}>
+              {REGION_OPTIONS.find((r) => r.id === region)?.note}
+            </span>
           </div>
 
           <div className="builds-grid">
             {BUILDS.map((b) => {
               const activeRouteId = selectedRoutes[b.id] ?? b.defaultRouteId;
               const route = b.routes.find((r) => r.id === activeRouteId) ?? b.routes[0];
+              const isUsedRoute =
+                route.id.includes("usada") ||
+                route.parts.some((pt) => pt.role === "GPU" && pt.prices.some((pr) => pr.region === "USADA"));
+              const localEst = formatLocalEstimate(route.budgetUsd, region);
               return (
                 <article key={b.id} className={`build${b.featured ? " featured" : ""}`}>
-                  <div className="row" style={{ justifyContent: "space-between" }}>
+                  <div className="row" style={{ justifyContent: "space-between", gap: 6 }}>
                     <span className="label">{b.tier}</span>
-                    <span className={`badge${b.featured ? " inv" : ""}`}>{route.budgetLabel}</span>
+                    <span className={`cond-badge${isUsedRoute ? " warn" : " ok"}`}>
+                      {isUsedRoute ? "GPU USADA C/ GARANTÍA" : "TODO NUEVO"}
+                    </span>
+                  </div>
+                  <div className="row" style={{ justifyContent: "space-between", gap: 6 }}>
+                    <span className={`badge${b.featured ? " inv" : ""}`} style={{ whiteSpace: "normal" }}>
+                      {route.budgetLabel}
+                    </span>
+                    {localEst ? <span className="local-est">{localEst}</span> : null}
                   </div>
 
                   {b.routes.length > 1 ? (
@@ -768,6 +1215,7 @@ export function NexoTerminal() {
                       const altKey = `${route.id}:${p.role}`;
                       const isOpen = Boolean(openAlts[altKey]);
                       const hasAlts = Boolean(p.alternatives && p.alternatives.length > 0);
+                      const visiblePrices = getVisiblePrices(p.prices, region);
                       return (
                         <div key={altKey} className="part-card">
                           <div className="part-main">
@@ -776,16 +1224,33 @@ export function NexoTerminal() {
                             </div>
                             <div className="part-info">
                               <div className="part-head">
-                                <span className="part-role">[{p.role}]</span>
+                                <span className="row" style={{ gap: 5 }}>
+                                  <span className="part-role">[{p.role}]</span>
+                                  <button
+                                    type="button"
+                                    className="role-help"
+                                    aria-label={`Aprender qué significa ${p.role}`}
+                                    title={`Entender términos de ${p.role}`}
+                                    onClick={() => openGlossary(ROLE_TO_GLOSSARY[p.role])}
+                                  >
+                                    ?
+                                  </button>
+                                </span>
                                 <span className="part-voice">{p.shortVoice}</span>
                               </div>
                               <div className="part-name">{p.name}</div>
                               <div className="price-ref-row">
-                                {p.prices.map((pr, idx) => (
-                                  <span key={idx} className={`price-pill${pr.hi ? " hi" : ""}`}>
+                                {visiblePrices.items.map((pr, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`price-pill${pr.match ? " region-match" : pr.hi ? " hi" : ""}`}
+                                  >
                                     {pr.label}
                                   </span>
                                 ))}
+                                {visiblePrices.fallback ? (
+                                  <span className="price-pill muted">Sin ref. {region} directa</span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -804,19 +1269,38 @@ export function NexoTerminal() {
                               </button>
                               {isOpen ? (
                                 <div className="alt-drawer">
-                                  {p.alternatives!.map((alt, i) => (
-                                    <div key={i} className="alt-item">
-                                      <b>{alt.name}</b>
-                                      <div className="price-ref-row">
-                                        {alt.prices.map((pr, j) => (
-                                          <span key={j} className="price-pill">
-                                            {pr.label}
-                                          </span>
-                                        ))}
+                                  {p.alternatives!.map((alt, i) => {
+                                    const altIsUsed = alt.prices.some((x) => x.region === "USADA");
+                                    const altPrices = getVisiblePrices(alt.prices, region);
+                                    return (
+                                      <div key={i} className="alt-item">
+                                        <div className="alt-thumb-head">
+                                          {alt.image ? (
+                                            <div className="alt-thumb">
+                                              <Image src={alt.image} alt={alt.name} width={36} height={36} unoptimized />
+                                            </div>
+                                          ) : null}
+                                          <div style={{ minWidth: 0, flex: 1 }}>
+                                            <b>{alt.name}</b>
+                                            <div className="price-ref-row">
+                                              <span className={`cond-badge tiny${altIsUsed ? " warn" : " ok"}`}>
+                                                {altIsUsed ? "USADA" : "NUEVA"}
+                                              </span>
+                                              {altPrices.items.map((pr, j) => (
+                                                <span
+                                                  key={j}
+                                                  className={`price-pill${pr.match ? " region-match" : ""}`}
+                                                >
+                                                  {pr.label}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        {alt.note ? <span>{alt.note}</span> : null}
                                       </div>
-                                      {alt.note ? <span>{alt.note}</span> : null}
-                                    </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                               ) : null}
                             </>
@@ -842,9 +1326,12 @@ export function NexoTerminal() {
                           `${route.title} (${route.budgetLabel})\n` +
                           route.parts
                             .map((p) => `- ${p.role}: ${p.name} [${p.prices.map((x) => x.label).join(" / ")}]`)
-                            .join("\n");
+                            .join("\n") +
+                          `\n\nMás detalles y glosario: https://nexo-lab-web.vercel.app/`;
                         navigator.clipboard?.writeText(txt);
                         setCopiedId(route.id);
+                        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+                        copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 2200);
                       }}
                     >
                       {copiedId === route.id ? "[ COPIADO ✓ ]" : "[ COPIAR LISTA ]"}
@@ -856,6 +1343,50 @@ export function NexoTerminal() {
           </div>
         </Panel>
       ) : null}
+
+      {/* ────────────────── VIDEOS DEL CANAL ────────────────── */}
+      <section className="videos-section" aria-label="Guías en video de Nexo Lab">
+        <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+          <span className="label">GUÍAS EN VIDEO // @NEXOLABCO21</span>
+          <a
+            href="https://www.youtube.com/@nexolabco21"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="alt-toggle"
+            style={{ textDecoration: "none" }}
+          >
+            [ IR AL CANAL EN YOUTUBE ↗ ]
+          </a>
+        </div>
+        <div className="videos-grid">
+          {CHANNEL_VIDEOS.map((v) => (
+            <article key={v.id} className="video-card">
+              <span className="part-role">[ {v.tag} ]</span>
+              <h3>{v.title}</h3>
+              <p className="text">{v.summary}</p>
+              <div className="row" style={{ marginTop: "auto", paddingTop: 6 }}>
+                <a href={v.url} target="_blank" rel="noopener noreferrer" className="btn">
+                  [ VER VIDEO ↗ ]
+                </a>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => {
+                    if (v.targetMode === "learn") {
+                      openGlossary(v.learnCategory ?? "ALL");
+                    } else {
+                      setMode(v.targetMode);
+                      scrollToPanel();
+                    }
+                  }}
+                >
+                  {v.ctaLabel}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
 
       <footer className="footer">
         <div>

@@ -7,9 +7,9 @@ export const SOURCES = [
     use: "Precios verificados al 8 de diciembre de 2026 (stock y ofertas activas)",
   },
   {
-    name: "Precios LATAM — Colombia y México",
+    name: "Precios LATAM — Colombia, México y Argentina",
     url: "https://www.youtube.com/@nexolabco21",
-    use: "SpeedLogic, Tauret, Infoshop, Clones, Impulso Gamer (CO) · CyberPuerta, DDTech, Amazon MX (MX)",
+    use: "SpeedLogic, Tauret, Infoshop, Clones, Impulso Gamer (CO) · CyberPuerta, DDTech, Amazon MX (MX) · CompraGamer (AR)",
   },
   {
     name: "Hardware Unboxed / Hardware Busters / Cybenetics",

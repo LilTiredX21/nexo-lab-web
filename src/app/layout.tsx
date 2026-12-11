@@ -15,9 +15,26 @@ const sans = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Nexo Lab — Presupuestos reales y hardware 2026",
+  metadataBase: new URL("https://nexo-lab-web.vercel.app"),
+  title: "Nexo Lab — Presupuestos reales, glosario y auditor de PC 2026",
   description:
-    "Presupuestos reales de PC Gamer (dic 2026) con alternativas confiables por país, traductor de GPUs/CPUs y auditor de cuello de botella. Por @NexoLabCO21.",
+    "Presupuestos reales de PC Gamer (dic 2026) por país, glosario básico para entender SSD NVMe, +12V, VRAM, RAM y placas madre, traductor de modelos y auditor de cuello de botella.",
+  openGraph: {
+    type: "website",
+    url: "https://nexo-lab-web.vercel.app/",
+    siteName: "Nexo Lab",
+    locale: "es_LA",
+    title: "Nexo Lab — Presupuestos reales y guía básica de PC 2026",
+    description:
+      "3 niveles completos por país (CO/MX/AR/US), glosario desde cero (SSD, +12V, VRAM, VRM, EXPO) y auditor interactivo sin enlaces de afiliado.",
+    images: [{ url: "/og-nexo-lab.png", width: 1200, height: 630, alt: "Nexo Lab Terminal — Hardware PC Gamer 2026" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Nexo Lab — Presupuestos reales y guía básica de PC 2026",
+    description: "Presupuestos dic 2026 por país, glosario para principiantes y auditor de cuello de botella.",
+    images: ["/og-nexo-lab.png"],
+  },
 };
 
 export const viewport: Viewport = {
