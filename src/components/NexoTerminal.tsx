@@ -101,10 +101,10 @@ export function NexoTerminal() {
   const decoded = useMemo(() => decodeModel(query), [query]);
 
   // 04: check state
-  const [checkCpuId, setCheckCpuId] = useState<string>("r5-7600");
-  const [checkGpuId, setCheckGpuId] = useState<string>("rtx-4060");
-  const [checkRam, setCheckRam] = useState<number>(16);
-  const [checkRes, setCheckRes] = useState<Resolution>("1440p");
+  const [checkCpuId, setCheckCpuId] = useState<string>("i5-14400f");
+  const [checkGpuId, setCheckGpuId] = useState<string>("rx-9060-xt-16");
+  const [checkRam, setCheckRam] = useState<number>(32);
+  const [checkRes, setCheckRes] = useState<Resolution>("1080p");
   const [ruleBoard, setRuleBoard] = useState<string>("");
   const [ruleRam, setRuleRam] = useState<string>("");
   const [ruleGpu, setRuleGpu] = useState<string>("");
@@ -137,11 +137,24 @@ export function NexoTerminal() {
         setMode("learn");
       } else if (h === "#decode" || h === "#nomenclatura" || tab === "decode") {
         setMode("decode");
-      } else if (tab === "check" || h === "#auditoria") {
+      } else if (
+        tab === "check" ||
+        tab === "calc" ||
+        tab === "calculadora" ||
+        h === "#auditoria" ||
+        h === "#calculadora" ||
+        h === "#regla-ram"
+      ) {
         setMode("check");
       } else if (tab === "compare" || h === "#comparar") {
         setMode("compare");
       }
+      const bParam = params.get("board");
+      const rParam = params.get("ram");
+      const gParam = params.get("gpu");
+      if (bParam) setRuleBoard(bParam);
+      if (rParam) setRuleRam(rParam);
+      if (gParam) setRuleGpu(gParam);
     };
     const rafId = window.requestAnimationFrame(syncTabFromUrl);
     window.addEventListener("hashchange", syncTabFromUrl);
@@ -587,6 +600,117 @@ export function NexoTerminal() {
           inverted={checkResult.limiter === "BALANCEADO"}
         >
           <div className="stack">
+            <div id="calculadora-anti-error" className="rule-box">
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <span className="label">CALCULADORA ANTI-ERROR // CUALQUIER MONEDA (COP, MXN, ARS O USD)</span>
+                  <div className="learn-title" style={{ marginTop: 2 }}>
+                    ¿Placa madre + RAM cuestan más que tu gráfica?
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => {
+                      setRuleBoard("165");
+                      setRuleRam("480");
+                      setRuleGpu("520");
+                    }}
+                  >
+                    [ EJEMPLO ]
+                  </button>
+                  {ruleBoard || ruleRam || ruleGpu ? (
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setRuleBoard("");
+                        setRuleRam("");
+                        setRuleGpu("");
+                      }}
+                    >
+                      [ LIMPIAR ]
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="rule-board" className="label">
+                    Precio placa madre
+                  </label>
+                  <input
+                    id="rule-board"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleBoard}
+                    onChange={(e) => setRuleBoard(e.target.value)}
+                    placeholder="Ej. 165 o 650000"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rule-ram" className="label">
+                    Precio memoria RAM
+                  </label>
+                  <input
+                    id="rule-ram"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleRam}
+                    onChange={(e) => setRuleRam(e.target.value)}
+                    placeholder="Ej. 480 o 2400000"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rule-gpu" className="label">
+                    Precio tarjeta gráfica
+                  </label>
+                  <input
+                    id="rule-gpu"
+                    inputMode="decimal"
+                    className="input"
+                    value={ruleGpu}
+                    onChange={(e) => setRuleGpu(e.target.value)}
+                    placeholder="Ej. 520 o 2350000"
+                  />
+                </div>
+              </div>
+              {ruleCheck ? (
+                <div className={`alert ${ruleCheck.level === "crit" ? "crit" : ""}`}>
+                  <span className="alert-lv">
+                    {ruleCheck.level === "crit"
+                      ? `[ MAL REPARTIDO · ${ruleCheck.ratioPct}% ]`
+                      : ruleCheck.level === "warn"
+                        ? `[ ZONA LÍMITE · ${ruleCheck.ratioPct}% ]`
+                        : `[ BALANCEADO ✓ · ${ruleCheck.ratioPct}% ]`}
+                  </span>
+                  <div>
+                    <b>
+                      {`Placa (${ruleCheck.board.toLocaleString("en-US")}) + RAM (${ruleCheck.ram.toLocaleString("en-US")}) = ${ruleCheck.combo.toLocaleString("en-US")} vs GPU (${ruleCheck.gpu.toLocaleString("en-US")}) — `}
+                      {ruleCheck.level === "crit"
+                        ? "Estás gastando igual o más en placa + RAM que en la gráfica."
+                        : ruleCheck.level === "warn"
+                          ? "Placa + RAM se acercan mucho al valor de la gráfica."
+                          : "Buen reparto: la mayor parte de tu inversión se va a generar FPS reales."}
+                    </b>
+                    <p>
+                      {ruleCheck.level === "crit"
+                        ? "Baja a una base DDR4 (B760 o B550) y mueve esa diferencia directo a una GPU de 12–16 GB VRAM."
+                        : ruleCheck.level === "warn"
+                          ? "Revisa si cambiar DDR5 por DDR4 o recortar extras de placa te permite saltar a 12–16 GB de VRAM."
+                          : "Confirma ahora que la fuente entregue los watts reales en el riel +12V y que la RAM sea de 2 módulos (Dual Channel)."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="muted" style={{ fontSize: 12 }}>
+                  Escribe los tres precios en la misma moneda para comprobar en segundos si tu cotización está bien
+                  equilibrada.
+                </p>
+              )}
+            </div>
+
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="chk-cpu" className="label">
@@ -719,116 +843,6 @@ export function NexoTerminal() {
                   </div>
                 </div>
               ))}
-            </div>
-
-            <div className="rule-box">
-              <div className="row" style={{ justifyContent: "space-between" }}>
-                <div>
-                  <span className="label">REGLA ANTI-ERROR // CUALQUIER MONEDA (COP, MXN, ARS O USD)</span>
-                  <div className="learn-title" style={{ marginTop: 2 }}>
-                    ¿Placa madre + RAM cuestan más que tu gráfica?
-                  </div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="chip"
-                    onClick={() => {
-                      setRuleBoard("190");
-                      setRuleRam("600");
-                      setRuleGpu("520");
-                    }}
-                  >
-                    [ EJEMPLO ]
-                  </button>
-                  {ruleBoard || ruleRam || ruleGpu ? (
-                    <button
-                      type="button"
-                      className="chip"
-                      onClick={() => {
-                        setRuleBoard("");
-                        setRuleRam("");
-                        setRuleGpu("");
-                      }}
-                    >
-                      [ LIMPIAR ]
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <div className="grid-3">
-                <div className="field">
-                  <label htmlFor="rule-board" className="label">
-                    Precio placa madre
-                  </label>
-                  <input
-                    id="rule-board"
-                    inputMode="decimal"
-                    className="input"
-                    value={ruleBoard}
-                    onChange={(e) => setRuleBoard(e.target.value)}
-                    placeholder="Ej. 165 o 650000"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="rule-ram" className="label">
-                    Precio memoria RAM
-                  </label>
-                  <input
-                    id="rule-ram"
-                    inputMode="decimal"
-                    className="input"
-                    value={ruleRam}
-                    onChange={(e) => setRuleRam(e.target.value)}
-                    placeholder="Ej. 220 o 900000"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="rule-gpu" className="label">
-                    Precio tarjeta gráfica
-                  </label>
-                  <input
-                    id="rule-gpu"
-                    inputMode="decimal"
-                    className="input"
-                    value={ruleGpu}
-                    onChange={(e) => setRuleGpu(e.target.value)}
-                    placeholder="Ej. 750 o 2800000"
-                  />
-                </div>
-              </div>
-              {ruleCheck ? (
-                <div className={`alert ${ruleCheck.level === "crit" ? "crit" : ""}`}>
-                  <span className="alert-lv">
-                    {ruleCheck.level === "crit"
-                      ? `[ MAL REPARTIDO · ${ruleCheck.ratioPct}% ]`
-                      : ruleCheck.level === "warn"
-                        ? `[ ZONA LÍMITE · ${ruleCheck.ratioPct}% ]`
-                        : `[ BALANCEADO ✓ · ${ruleCheck.ratioPct}% ]`}
-                  </span>
-                  <div>
-                    <b>
-                      {ruleCheck.level === "crit"
-                        ? "Estás gastando igual o más en placa + RAM que en la tarjeta gráfica."
-                        : ruleCheck.level === "warn"
-                          ? "Placa + RAM se acercan mucho al valor de la gráfica."
-                          : "Buen reparto: la mayor parte de tu inversión se va a generar FPS reales."}
-                    </b>
-                    <p>
-                      {ruleCheck.level === "crit"
-                        ? "Baja a una base DDR4 o una placa serie B más sencilla y pasa esa diferencia directo a la GPU."
-                        : ruleCheck.level === "warn"
-                          ? "Revisa si cambiar DDR5 por DDR4 o recortar extras de placa te permite saltar a 12–16 GB de VRAM."
-                          : "Confirma ahora que la fuente entregue los watts reales en el riel +12V y que la RAM sea de 2 módulos (Dual Channel)."}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <p className="muted" style={{ fontSize: 12 }}>
-                  Escribe los tres precios en la misma moneda para comprobar en segundos si tu cotización está bien
-                  equilibrada.
-                </p>
-              )}
             </div>
 
             {checkResult.gpuUpgrades.length > 0 ? (

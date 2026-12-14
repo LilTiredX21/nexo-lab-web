@@ -21,4 +21,9 @@ export const SOURCES = [
     url: "https://www.techpowerup.com/gpu-specs/",
     use: "FPS promedio 1080p/1440p, VRAM, bus PCIe y consumo real",
   },
+  {
+    name: "TrendForce & IDC — Mercado DRAM / NAND (Dic 2026)",
+    url: "https://www.trendforce.com/presscenter/news/20261127-13327.html",
+    use: "Proyecciones 2027–2028 de escasez de memoria y SSD por centros de datos IA",
+  },
 ] as const;
