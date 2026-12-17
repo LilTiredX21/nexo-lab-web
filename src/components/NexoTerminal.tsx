@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import { Poster } from "./Poster";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect } from "react";
@@ -110,6 +110,37 @@ export function Nav() {
           </Link>
         </div>
       </header>
+      <nav className="dock" aria-label="Accesos rápidos">
+        {[
+          ["Inicio", "/", "M3 11 12 3l9 8v10h-7v-7h-4v7H3Z"],
+          ["Armar PC", "/presupuestos", "M3 4h18v13H3zM9 21h6m-3-4v4"],
+          ["Comparar", "/comparador", "M3 7h17l-4-4M21 17H4l4 4"],
+          [
+            "Academia",
+            "/academia",
+            "M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1ZM12 6v14",
+          ],
+          ["Mi PC", "/mi-pc", "M5 3h14v18l-7-5-7 5Z"],
+        ].map(([name, path, d]) => (
+          <Link
+            key={name}
+            href={path}
+            aria-current={current === path ? "page" : undefined}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            >
+              <path d={d} />
+            </svg>
+            {name}
+          </Link>
+        ))}
+      </nav>
     </>
   );
 }
@@ -157,20 +188,7 @@ export function Episodes() {
               className="cover"
               aria-label={"Abrir " + v.title}
             >
-              <span>0{3 - i}</span>
-              <Image
-                src={
-                  "/parts/" +
-                  [
-                    "rx-9070-xt.png",
-                    "corsair-rm750e.png",
-                    "ryzen-7-9800x3d.png",
-                  ][i]
-                }
-                width={225}
-                height={145}
-                alt=""
-              />
+              <Poster id={v.id} index={i} />
             </Link>
             <small>Guía 0{3 - i}</small>
             <h3>{v.title}</h3>
@@ -197,6 +215,7 @@ export function Episodes() {
 export function Footer() {
   return (
     <footer className="wrap">
+      <Link href="/metodologia">Cómo verificamos precios y rendimiento ↗</Link>
       <details>
         <summary>Fuentes y referencias · diciembre 2026</summary>
         <p>

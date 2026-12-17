@@ -1,5 +1,10 @@
 import { Film } from "@/components/Film";
-export const metadata = { title: "Episodio 01" };
+import { pageMeta } from "@/lib/meta";
+export const metadata = pageMeta(
+  "Cómo combinar CPU y GPU",
+  "Prueba tu procesador y tu gráfica a distintas resoluciones.",
+  "/videos/01",
+);
 export default function Page() {
   return <Film number={1} />;
 }

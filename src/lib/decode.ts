@@ -19,7 +19,7 @@ const compact = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 function gpuOptions(normalized: string) {
   const key = compact(normalized);
   return GPUS.filter((g) => {
-    const name = compact(g.name.replace(/\s*\(Usada\)/i,""));
+    const name = compact(g.name.replace(/\s*\(Usada\)/i, ""));
     if (!name.startsWith(key)) return false;
     const rest = name.slice(key.length);
     return rest === "" || /^\d+GB$/.test(rest);
@@ -28,12 +28,23 @@ function gpuOptions(normalized: string) {
 
 const ryzenTierFromDigits = (digits: string) => {
   const pos = digits[1];
-  return pos === "9" ? "9" : pos === "7" || pos === "8" ? "7" : pos === "5" || pos === "6" ? "5" : "3";
+  return pos === "9"
+    ? "9"
+    : pos === "7" || pos === "8"
+      ? "7"
+      : pos === "5" || pos === "6"
+        ? "5"
+        : "3";
 };
 
 function findCpu(normalized: string) {
   const key = compact(normalized).replace(/^AMD|^INTEL/, "");
-  return CPUS.find((c) => compact(c.name) === key) ?? CPUS.find((c) => compact(c.name).replace(/^CORE/, "") === key.replace(/^CORE/, ""));
+  return (
+    CPUS.find((c) => compact(c.name) === key) ??
+    CPUS.find(
+      (c) => compact(c.name).replace(/^CORE/, "") === key.replace(/^CORE/, ""),
+    )
+  );
 }
 
 // ───────────────────────── NVIDIA
@@ -63,10 +74,21 @@ function decodeNvidia(m: RegExpMatchArray): DecodeResult {
     {
       token: prefix,
       label: "Prefijo",
-      meaning: prefix === "RTX" ? "Tiene núcleos de trazado de rayos (RT) y núcleos Tensor para DLSS." : "GTX: sin núcleos RT ni DLSS. Tecnología anterior.",
+      meaning:
+        prefix === "RTX"
+          ? "Tiene núcleos de trazado de rayos (RT) y núcleos Tensor para DLSS."
+          : "GTX: sin núcleos RT ni DLSS. Tecnología anterior.",
     },
-    { token: gen, label: "Generación", meaning: NV_GEN[gen] ?? "Generación no reconocida." },
-    { token: tier, label: "Gama real", meaning: NV_TIER[tier] ?? "Gama no estándar." },
+    {
+      token: gen,
+      label: "Generación",
+      meaning: NV_GEN[gen] ?? "Generación no reconocida.",
+    },
+    {
+      token: tier,
+      label: "Gama real",
+      meaning: NV_TIER[tier] ?? "Gama no estándar.",
+    },
   ];
   if (suffix) {
     segments.push({
@@ -112,25 +134,64 @@ const AMD_TIER: Record<string, string> = {
 function decodeAmdGpu(m: RegExpMatchArray): DecodeResult {
   const digits = m[1];
   const suffix = (m[2] ?? "").toUpperCase();
-  const segments: Segment[] = [{ token: "RX", label: "Prefijo", meaning: "Radeon RX: línea gamer de AMD." }];
+  const segments: Segment[] = [
+    {
+      token: "RX",
+      label: "Prefijo",
+      meaning: "Radeon RX: línea gamer de AMD.",
+    },
+  ];
   let tierKey = "";
 
   if (digits.length === 3) {
-    segments.push({ token: digits[0], label: "Generación", meaning: digits[0] === "5" ? "RX 500 · Polaris (2017) · sin RT ni reescalado moderno" : "Generación Polaris/GCN antigua" });
-    segments.push({ token: digits[1], label: "Gama", meaning: Number(digits[1]) >= 8 ? "Era la gama media de su época; hoy es entrada." : "Entrada básica." });
+    segments.push({
+      token: digits[0],
+      label: "Generación",
+      meaning:
+        digits[0] === "5"
+          ? "RX 500 · Polaris (2017) · sin RT ni reescalado moderno"
+          : "Generación Polaris/GCN antigua",
+    });
+    segments.push({
+      token: digits[1],
+      label: "Gama",
+      meaning:
+        Number(digits[1]) >= 8
+          ? "Era la gama media de su época; hoy es entrada."
+          : "Entrada básica.",
+    });
     tierKey = "5";
   } else {
     const gen = digits[0];
-    segments.push({ token: gen, label: "Generación", meaning: AMD_GEN[gen] ?? "Generación no reconocida." });
+    segments.push({
+      token: gen,
+      label: "Generación",
+      meaning: AMD_GEN[gen] ?? "Generación no reconocida.",
+    });
     if (gen === "9" && digits[1] === "0") {
       // RX 9070 / 9060: AMD adoptó la numeración de NVIDIA (60 ≈ xx60, 70 ≈ xx70)
       const t = digits.slice(2, 4);
       tierKey = t === "70" ? "7" : t === "60" ? "6" : t === "50" ? "5" : "8";
-      segments.push({ token: t, label: "Gama real", meaning: `${AMD_TIER[tierKey] ?? "Gama"} — desde la RX 9000 AMD usa la misma numeración que NVIDIA (9070 ≈ xx70).` });
+      segments.push({
+        token: t,
+        label: "Gama real",
+        meaning: `${AMD_TIER[tierKey] ?? "Gama"} — desde la RX 9000 AMD usa la misma numeración que NVIDIA (9070 ≈ xx70).`,
+      });
     } else {
       tierKey = digits[1];
-      segments.push({ token: digits[1], label: "Gama real", meaning: AMD_TIER[tierKey] ?? "Gama no estándar." });
-      segments.push({ token: digits.slice(2), label: "Variante", meaning: digits.slice(2) === "50" ? "50: refresco con memorias más rápidas." : "00: modelo base de esa gama." });
+      segments.push({
+        token: digits[1],
+        label: "Gama real",
+        meaning: AMD_TIER[tierKey] ?? "Gama no estándar.",
+      });
+      segments.push({
+        token: digits.slice(2),
+        label: "Variante",
+        meaning:
+          digits.slice(2) === "50"
+            ? "50: refresco con memorias más rápidas."
+            : "00: modelo base de esa gama.",
+      });
     }
   }
 
@@ -146,7 +207,11 @@ function decodeAmdGpu(m: RegExpMatchArray): DecodeResult {
             : "GRE: edición recortada entre el modelo base y la XT.",
     });
   } else {
-    segments.push({ token: "—", label: "Sin letras", meaning: "Modelo base de esa gama." });
+    segments.push({
+      token: "—",
+      label: "Sin letras",
+      meaning: "Modelo base de esa gama.",
+    });
   }
 
   const normalized = `RX ${digits}${suffix ? " " + suffix : ""}`;
@@ -172,20 +237,42 @@ function decodeArc(m: RegExpMatchArray): DecodeResult {
     B: "B · Battlemage (2024–2025) · 2.ª generación, XeSS 2",
     C: "C · Celestial · próxima generación",
   };
-  const tiers: Record<string, string> = { "3": "Entrada", "5": "Calidad-precio 1080p / 1440p", "7": "Gama media-alta" };
+  const tiers: Record<string, string> = {
+    "3": "Entrada",
+    "5": "Calidad-precio 1080p / 1440p",
+    "7": "Gama media-alta",
+  };
   const normalized = `Arc ${letter}${tier}${variant}`;
   return {
     kind: "GPU",
     brand: "Intel",
     normalized,
     segments: [
-      { token: "ARC", label: "Marca", meaning: "Intel Arc: tarjetas gráficas dedicadas de Intel." },
-      { token: letter, label: "Generación", meaning: gens[letter] ?? "Generación no reconocida. Orden alfabético = generación." },
-      { token: tier, label: "Gama real", meaning: tiers[tier] ?? "Gama no estándar." },
-      { token: variant, label: "Variante", meaning: "Posición dentro de la gama (80 > 70 > 50)." },
+      {
+        token: "ARC",
+        label: "Marca",
+        meaning: "Intel Arc: tarjetas gráficas dedicadas de Intel.",
+      },
+      {
+        token: letter,
+        label: "Generación",
+        meaning:
+          gens[letter] ??
+          "Generación no reconocida. Orden alfabético = generación.",
+      },
+      {
+        token: tier,
+        label: "Gama real",
+        meaning: tiers[tier] ?? "Gama no estándar.",
+      },
+      {
+        token: variant,
+        label: "Variante",
+        meaning: "Posición dentro de la gama (80 > 70 > 50).",
+      },
     ],
-    verdict: "Mucha VRAM por poco dinero. Necesita CPU moderna y Resizable BAR activado.",
-
+    verdict:
+      "Mucha VRAM por poco dinero. Necesita CPU moderna y Resizable BAR activado.",
   };
 }
 
@@ -218,13 +305,45 @@ function decodeRyzen(m: RegExpMatchArray): DecodeResult {
   };
   const segments: Segment[] = [
     { token: tier, label: "Gama", meaning: tiers[tier] ?? "Gama no estándar." },
-    { token: digits[0], label: "Generación", meaning: gens[digits[0]] ?? "Generación no reconocida." },
-    { token: digits.slice(1), label: "Posición", meaning: "Ubicación dentro de su gama: más alto = más rendimiento." },
+    {
+      token: digits[0],
+      label: "Generación",
+      meaning: gens[digits[0]] ?? "Generación no reconocida.",
+    },
+    {
+      token: digits.slice(1),
+      label: "Posición",
+      meaning: "Ubicación dentro de su gama: más alto = más rendimiento.",
+    },
   ];
-  segments.push(suffix ? { token: suffix, label: "Sufijo", meaning: suf[suffix] ?? "Sufijo no reconocido." } : { token: "—", label: "Sin letra", meaning: "Modelo base: menos frecuencia y consumo, mejor precio." });
+  segments.push(
+    suffix
+      ? {
+          token: suffix,
+          label: "Sufijo",
+          meaning: suf[suffix] ?? "Sufijo no reconocido.",
+        }
+      : {
+          token: "—",
+          label: "Sin letra",
+          meaning: "Modelo base: menos frecuencia y consumo, mejor precio.",
+        },
+  );
   const normalized = `Ryzen ${tier} ${digits}${suffix}`;
-  const verdict = suffix === "X3D" ? "El tipo de CPU más fuerte para jugar." : digits[0] === "5" ? "Plataforma AM4: barata, pero ya sin futuro de mejoras." : "Plataforma AM5: buena base con margen para mejorar después.";
-  return { kind: "CPU", brand: "AMD", normalized, segments, verdict, cpu: findCpu(normalized) };
+  const verdict =
+    suffix === "X3D"
+      ? "El tipo de CPU más fuerte para jugar."
+      : digits[0] === "5"
+        ? "Plataforma AM4: barata, pero ya sin futuro de mejoras."
+        : "Plataforma AM5: buena base con margen para mejorar después.";
+  return {
+    kind: "CPU",
+    brand: "AMD",
+    normalized,
+    segments,
+    verdict,
+    cpu: findCpu(normalized),
+  };
 }
 
 // ───────────────────────── Intel Core
@@ -248,18 +367,45 @@ function decodeIntelCore(m: RegExpMatchArray): DecodeResult {
     HX: "HX: portátil de alto rendimiento.",
   };
   const segments: Segment[] = [
-    { token: `i${tier}`, label: "Gama", meaning: tiers[tier] ?? "Gama no estándar." },
-    { token: gen, label: "Generación", meaning: `${gen}.ª generación${Number(gen) >= 12 ? " · LGA1700 · DDR4/DDR5" : " · plataforma antigua"}` },
-    { token: digits.slice(gen.length), label: "Posición", meaning: "Ubicación dentro de su gama: más alto = más rendimiento." },
+    {
+      token: `i${tier}`,
+      label: "Gama",
+      meaning: tiers[tier] ?? "Gama no estándar.",
+    },
+    {
+      token: gen,
+      label: "Generación",
+      meaning: `${gen}.ª generación${Number(gen) >= 12 ? " · LGA1700 · DDR4/DDR5" : " · plataforma antigua"}`,
+    },
+    {
+      token: digits.slice(gen.length),
+      label: "Posición",
+      meaning: "Ubicación dentro de su gama: más alto = más rendimiento.",
+    },
   ];
-  segments.push(suffix ? { token: suffix, label: "Sufijo", meaning: suf[suffix] ?? "Sufijo no reconocido." } : { token: "—", label: "Sin letra", meaning: "Modelo bloqueado con gráficos integrados." });
+  segments.push(
+    suffix
+      ? {
+          token: suffix,
+          label: "Sufijo",
+          meaning: suf[suffix] ?? "Sufijo no reconocido.",
+        }
+      : {
+          token: "—",
+          label: "Sin letra",
+          meaning: "Modelo bloqueado con gráficos integrados.",
+        },
+  );
   const normalized = `Core i${tier}-${digits}${suffix}`;
   return {
     kind: "CPU",
     brand: "Intel",
     normalized,
     segments,
-    verdict: Number(gen) >= 12 ? "Generación moderna: válida para jugar en 2026." : "Generación antigua: limita a las GPUs actuales.",
+    verdict:
+      Number(gen) >= 12
+        ? "Generación moderna: válida para jugar en 2026."
+        : "Generación antigua: limita a las GPUs actuales.",
     cpu: findCpu(normalized),
   };
 }
@@ -274,12 +420,47 @@ function decodeCoreUltra(m: RegExpMatchArray): DecodeResult {
     brand: "Intel",
     normalized,
     segments: [
-      { token: `Ultra ${tier}`, label: "Gama", meaning: tier === "5" ? "Ultra 5: punto dulce" : tier === "7" ? "Ultra 7: gama alta" : "Ultra 9: tope de gama" },
-      { token: digits[0], label: "Serie", meaning: digits[0] === "2" ? "Serie 200 · Arrow Lake (2024) · LGA1851 + DDR5" : "Serie Core Ultra" },
-      { token: digits.slice(1), label: "Posición", meaning: "Ubicación dentro de su gama." },
-      suffix ? { token: suffix, label: "Sufijo", meaning: suffix.includes("K") ? "K: desbloqueado." : suffix.includes("F") ? "F: sin gráficos integrados." : "Sufijo de plataforma." } : { token: "—", label: "Sin letra", meaning: "Modelo bloqueado estándar." },
+      {
+        token: `Ultra ${tier}`,
+        label: "Gama",
+        meaning:
+          tier === "5"
+            ? "Ultra 5: punto dulce"
+            : tier === "7"
+              ? "Ultra 7: gama alta"
+              : "Ultra 9: tope de gama",
+      },
+      {
+        token: digits[0],
+        label: "Serie",
+        meaning:
+          digits[0] === "2"
+            ? "Serie 200 · Arrow Lake (2024) · LGA1851 + DDR5"
+            : "Serie Core Ultra",
+      },
+      {
+        token: digits.slice(1),
+        label: "Posición",
+        meaning: "Ubicación dentro de su gama.",
+      },
+      suffix
+        ? {
+            token: suffix,
+            label: "Sufijo",
+            meaning: suffix.includes("K")
+              ? "K: desbloqueado."
+              : suffix.includes("F")
+                ? "F: sin gráficos integrados."
+                : "Sufijo de plataforma.",
+          }
+        : {
+            token: "—",
+            label: "Sin letra",
+            meaning: "Modelo bloqueado estándar.",
+          },
     ],
-    verdict: "Excelente en productividad; en juegos rinde por debajo de los Ryzen X3D.",
+    verdict:
+      "Excelente en productividad; en juegos rinde por debajo de los Ryzen X3D.",
     cpu: findCpu(normalized),
   };
 }
@@ -289,28 +470,72 @@ function decodeName(input: string): DecodeResult | null {
   if (!q) return null;
   let m: RegExpMatchArray | null;
 
-  if ((m = q.match(/\b(RTX|GTX)\s*-?\s*(\d{4})\s*(TI\s*SUPER|TI|SUPER)?/i))) return decodeNvidia(m);
-  if ((m = q.match(/\bRX\s*-?\s*(\d{3,4})\s*(XTX|XT|GRE)?/i))) return decodeAmdGpu(m);
+  if ((m = q.match(/\b(RTX|GTX)\s*-?\s*(\d{4})\s*(TI\s*SUPER|TI|SUPER)?/i)))
+    return decodeNvidia(m);
+  if ((m = q.match(/\bRX\s*-?\s*(\d{3,4})\s*(XTX|XT|GRE)?/i)))
+    return decodeAmdGpu(m);
   if ((m = q.match(/\bARC\s*([ABC])\s*(\d)(\d{2})/i))) return decodeArc(m);
-  if ((m = q.match(/\bRYZEN\s*([3579])\s*(\d{4})\s*(X3D|XT|X|GT|G|F)?/i))) return decodeRyzen(m);
-  if ((m = q.match(/\bULTRA\s*([579])\s*(\d{3})\s*(KF|K|F)?/i))) return decodeCoreUltra(m);
-  if ((m = q.match(/\bI([3579])\s*-?\s*(\d{4,5})\s*(KF|K|F|T|HX|H)?/i))) return decodeIntelCore(m);
+  if ((m = q.match(/\bRYZEN\s*([3579])\s*(\d{4})\s*(X3D|XT|X|GT|G|F)?/i)))
+    return decodeRyzen(m);
+  if ((m = q.match(/\bULTRA\s*([579])\s*(\d{3})\s*(KF|K|F)?/i)))
+    return decodeCoreUltra(m);
+  if ((m = q.match(/\bI([3579])\s*-?\s*(\d{4,5})\s*(KF|K|F|T|HX|H)?/i)))
+    return decodeIntelCore(m);
   // Atajos sin marca: "4060", "9070 xt", "9800x3d"
-  if ((m = q.match(/^(\d{4})\s*(TI\s*SUPER|TI|SUPER)?$/i)) && /^[1-5]0/.test(m[1])) return decodeNvidia(["", "RTX", m[1], m[2]] as unknown as RegExpMatchArray);
-  if ((m = q.match(/^(\d{4})\s*(XTX|XT|GRE)$/i))) return decodeAmdGpu(["", m[1], m[2]] as unknown as RegExpMatchArray);
-  if ((m = q.match(/^(\d{4})\s*(X3D|X|G)$/i))) return decodeRyzen(["", ryzenTierFromDigits(m[1]), m[1], m[2]] as unknown as RegExpMatchArray);
+  if (
+    (m = q.match(/^(\d{4})\s*(TI\s*SUPER|TI|SUPER)?$/i)) &&
+    /^[1-5]0/.test(m[1])
+  )
+    return decodeNvidia(["", "RTX", m[1], m[2]] as unknown as RegExpMatchArray);
+  if ((m = q.match(/^(\d{4})\s*(XTX|XT|GRE)$/i)))
+    return decodeAmdGpu(["", m[1], m[2]] as unknown as RegExpMatchArray);
+  if ((m = q.match(/^(\d{4})\s*(X3D|X|G)$/i)))
+    return decodeRyzen([
+      "",
+      ryzenTierFromDigits(m[1]),
+      m[1],
+      m[2],
+    ] as unknown as RegExpMatchArray);
   return null;
 }
 
-export const DECODE_EXAMPLES = ["RTX 5070 Ti", "RX 9060 XT", "Arc B580", "Ryzen 7 9800X3D", "Core i5-14400F", "Core Ultra 7 265K"];
+export const DECODE_EXAMPLES = [
+  "RTX 5070 Ti",
+  "RX 9060 XT",
+  "Arc B580",
+  "Ryzen 7 9800X3D",
+  "Core i5-14400F",
+  "Core Ultra 7 265K",
+];
 
-export function decodeModel(input:string):DecodeResult|null{
- const capacities=Array.from(input.matchAll(/(?:^|[^0-9])(\d{1,3})\s*G(?:B)?\b/gi),m=>Number(m[1]))
- const name=input.replace(/(\d{1,3})\s*G(?:B)?\b/gi,"").trim()
- const result=decodeName(name)
- if(!result||result.kind!=="GPU")return result
- const variants=gpuOptions(result.normalized).sort((a,b)=>a.vram-b.vram)
- const gpu=capacities.length===1?variants.find(g=>g.vram===capacities[0]):capacities.length===0&&variants.length===1?variants[0]:undefined
- const verdict=!gpu&&variants.length?capacities.length===0?"Elige la memoria que figura en la caja o la ficha.":"La capacidad indicada no corresponde a una única ficha. Elige una versión del catálogo.":result.verdict
- return {...result,verdict,gpu,variants,normalized:gpu?.name??result.normalized}
+export function decodeModel(input: string): DecodeResult | null {
+  const capacities = Array.from(
+    input.matchAll(/(?:^|[^0-9])(\d{1,3})\s*G(?:B)?\b/gi),
+    (m) => Number(m[1]),
+  );
+  const name = input.replace(/(\d{1,3})\s*G(?:B)?\b/gi, "").trim();
+  const result = decodeName(name);
+  if (!result || result.kind !== "GPU") return result;
+  const variants = gpuOptions(result.normalized).sort(
+    (a, b) => a.vram - b.vram,
+  );
+  const gpu =
+    capacities.length === 1
+      ? variants.find((g) => g.vram === capacities[0])
+      : capacities.length === 0 && variants.length === 1
+        ? variants[0]
+        : undefined;
+  const verdict =
+    !gpu && variants.length
+      ? capacities.length === 0
+        ? "Elige la memoria que figura en la caja o la ficha."
+        : "La capacidad indicada no corresponde a una única ficha. Elige una versión del catálogo."
+      : result.verdict;
+  return {
+    ...result,
+    verdict,
+    gpu,
+    variants,
+    normalized: gpu?.name ?? result.normalized,
+  };
 }

@@ -3,7 +3,7 @@ export const otherStores = [
     region: "ES",
     id: "rtx-5060-ti-16",
     seller: "PcComponentes",
-    edition: "ASUS Dual OC",
+    edition: "ASUS Dual OC · ficha indexada",
     cents: 89995,
     url: "https://www.pccomponentes.com/tarjeta-grafica-asus-dual-geforce-rtx-5060-ti-oc-edition-16gb-gddr7-reflex-2-rtx-ai-dlss4",
   },
@@ -18,9 +18,17 @@ export const otherStores = [
   {
     region: "AR",
     id: "rtx-5060",
+    seller: "Jazz PC",
+    edition: "Gigabyte Windforce OC · agotada · último precio",
+    cents: 126315230,
+    url: "https://jazzpc.com.ar/producto/placa-de-video-gigabyte-geforce-rtx-5060-windforce-oc-8g/",
+  },
+  {
+    region: "AR",
+    id: "rtx-5060",
     seller: "Xtreme PC",
-    edition: "Gigabyte Windforce OC · contado",
-    cents: 125170385,
+    edition: "Gigabyte Windforce OC · agotada · último precio",
+    cents: 126315230,
     url: "https://www.xtremepc.com.ar/product/placa-de-video-gigabyte-geforce-rtx-5060-windforce-oc-8g/",
   },
   {

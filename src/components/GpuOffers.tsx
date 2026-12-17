@@ -28,7 +28,8 @@ export function Offer({
   );
 }
 
-import {useQuery,Copy} from "./common";
+import { Report } from "./Report";
+import { useQuery } from "./common";
 import Image from "next/image";
 import { otherStores } from "@/data/otherStores";
 import { GPUS } from "@/data/gpus";
@@ -74,6 +75,13 @@ export function Verdict({
         ofertas disponibles.
       </p>
     );
+  if (/confirmar/i.test(one.detail + " " + two.detail))
+    return (
+      <p className="warning">
+        Confirma los precios y las existencias antes de comparar estas
+        referencias. Puedes introducir tus propias cotizaciones.
+      </p>
+    );
   const score = (id: string, cents: number) =>
     gpuFps(GPUS.find((g) => g.id === id)!, res) / cents;
   const x = score(a, one.cents),
@@ -84,7 +92,7 @@ export function Verdict({
       <small>Recomendación NEXO · {res}</small>
       <h3>
         {gap < 3
-          ? "Empate en rendimiento por precio"
+          ? "Rendimiento por precio similar"
           : (x > y ? one : two).model +
             " · " +
             gap +
@@ -98,13 +106,21 @@ export function Verdict({
         </p>
       )}
       <p className="caption">
-        Estimación con los FPS de catálogo y los precios de referencia. Verifica
-        disponibilidad, envío y forma de pago.
+        Estimación con los FPS de catálogo y los precios de referencia.{" "}
+        {(one.indexed || two.indexed) && "Comparación con fichas indexadas."}{" "}
+        Verifica disponibilidad, envío y forma de pago.
       </p>
     </div>
   );
 }
-export function QuoteList({ region }: { region: Region }) { const {update}=useQuery();
+export function QuoteList({
+  region,
+  summary = false,
+}: {
+  region: Region;
+  summary?: boolean;
+}) {
+  const { update } = useQuery();
   return (
     <section className="box" id="precios">
       <small className="accent">
@@ -116,7 +132,8 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
       </div>
       <p className="caption">
         Precios publicados en {markets[region].currency}. Fotos de referencia.
-        Confirma la edición, el envío y las existencias en tienda.{" "}
+        Las fichas indexadas pueden estar desactualizadas. Comprueba el precio
+        final y las existencias en la tienda.{" "}
         {region === "AR" && "Las cuotas pueden costar más."}
         {region === "US" && "Sin impuestos ni envío."}
       </p>
@@ -135,13 +152,7 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
                 : id === "rtx-5060"
                   ? "rtx-5060-ti-8"
                   : id.replace(/-8$/, "-16");
-          const status = o.soldOut
-            ? "Agotada"
-            : region === "AR" || region === "US"
-              ? "Confirmar stock"
-              : o.detail === "Con proveedor"
-                ? "Con proveedor"
-                : "Disponible al consultar";
+          const status = o.status;
           return (
             <article className="listing" key={id}>
               <Product id={id} />
@@ -155,7 +166,10 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
                 <p>
                   {o.edition} · {o.seller}
                 </p>
-<p>Consulta del {offerDate}</p>                {o.detail && o.detail !== status && <p>{o.detail}</p>}
+                <p>
+                  {o.evidence} · {offerDate}
+                </p>{" "}
+                {o.detail && o.detail !== status && <p>{o.detail}</p>}
               </div>
               <div className="offerCost">
                 <strong>{o.amount}</strong>
@@ -176,7 +190,21 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
                 >
                   {o.soldOut ? "Ver ficha" : "Ver tienda"} ↗
                 </a>
-                <a onClick={event=>{if(location.pathname!=="/comparador"||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();update({a:id,b:target,tipo:"GPU",pais:region});location.hash="duelo";document.getElementById("duelo")?.scrollIntoView()}}
+                <a
+                  onClick={(event) => {
+                    if (
+                      location.pathname !== "/comparador" ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    event.preventDefault();
+                    update({ a: id, b: target, tipo: "GPU", pais: region });
+                    location.hash = "duelo";
+                    document.getElementById("duelo")?.scrollIntoView();
+                  }}
                   className="btn"
                   href={
                     "/comparador?pais=" +
@@ -191,18 +219,29 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
                   Comparar
                 </a>
               </div>
-              <details className="report"><summary>Reportar precio incorrecto</summary><p>Copia la referencia y añade el precio que viste en un comentario del canal. El reporte se envía cuando publiques tu comentario.</p><div className="actions"><Copy label="Copiar referencia" text={["Precio por revisar",o.model,region,o.amount,o.seller,offerDate,o.url].join(" · ")}/><a href="https://www.youtube.com/@nexolabco21/videos" target="_blank" rel="noreferrer">Ir al canal ↗</a></div></details>{others.length > 0 && (
+              <Report
+                key={region + id}
+                id={id}
+                seller={o.seller}
+                region={region}
+                url={o.url}
+              />
+              {others.length > 0 && (
                 <details>
                   <summary>Otra tienda · {others[0].seller}</summary>
                   {others.map((t) => (
-                    <a
-                      key={t.url}
-                      href={t.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {t.seller} · {t.edition} · {offerDate} · {price(t.cents, region)} ↗
-                    </a>
+                    <div key={t.url}>
+                      <a href={t.url} target="_blank" rel="noopener noreferrer">
+                        {t.seller} · {t.edition} · {offerDate} ·{" "}
+                        {price(t.cents, region)} ↗
+                      </a>
+                      <Report
+                        region={region}
+                        id={id}
+                        seller={t.seller}
+                        url={t.url}
+                      />
+                    </div>
                   ))}
                 </details>
               )}
@@ -210,12 +249,14 @@ export function QuoteList({ region }: { region: Region }) { const {update}=useQu
           );
         })}
       </div>
-      <Verdict
-        a="rx-9060-xt-16"
-        b="rtx-5060-ti-16"
-        region={region}
-        res="1440p"
-      />
+      {summary && (
+        <Verdict
+          a="rx-9060-xt-16"
+          b="rtx-5060-ti-16"
+          region={region}
+          res="1440p"
+        />
+      )}
     </section>
   );
 }

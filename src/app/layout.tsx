@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./studio.css";
+import "./launch.css";
+import { siteOrigin } from "@/lib/meta";
 import { Nav, Footer } from "@/components/NexoTerminal";
 const sans = localFont({
   src: "./space.woff2",
@@ -14,7 +16,7 @@ const mono = localFont({
   weight: "100 800",
 });
 export const metadata: Metadata = {
-  metadataBase: new URL("https://nexo-lab-web.vercel.app"),
+  metadataBase: new URL(siteOrigin),
   title: { default: "Nexo Lab", template: "%s · Nexo Lab" },
   description: "Guías y herramientas en español para elegir componentes de PC.",
 };

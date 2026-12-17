@@ -4,7 +4,10 @@ import Link from "next/link";
 import { CHANNEL_VIDEOS } from "@/data/videos";
 import { QuoteList } from "./GpuOffers";
 import { useQuery, guide } from "./common";
-import { Performance } from "./Performance";
+import { Audit } from "./Tools";
+import { Builds } from "./Builds";
+import { Poster } from "./Poster";
+import { AuditParts } from "./AuditParts";
 const guides = [
   {
     title: "Cómo combinar procesador y gráfica",
@@ -67,11 +70,17 @@ export function Film({ number }: { number: number }) {
             />
           ) : (
             <button className="playFilm" onClick={() => set(true)}>
-              ▶ Reproducir episodio 0{number}
+              <Poster id={video.id} index={3 - number} />
+              <span className="sr">Reproducir episodio 0{number}</span>
             </button>
           )
         ) : (
-          <div className="playFilm">04 · Próximamente</div>
+          <div className="playFilm upcoming">
+            <strong>
+              8 GB <span>vs.</span> 16 GB
+            </strong>
+            <small>Episodio 04 · Próximamente</small>
+          </div>
         )}
       </div>
       {video && (
@@ -81,25 +90,9 @@ export function Film({ number }: { number: number }) {
           </a>
         </p>
       )}
-      {number !== 4 && (
-        <>
-          <h2>Equipo de referencia</h2>
-          <p>
-            Ejemplo interactivo de la guía de diciembre. Cambia las piezas en{" "}
-            <Link href={guide + "?pais=" + region}>Presupuestos</Link>.
-          </p>
-          <Performance
-            cpu="i5-14400f"
-            gpu="rx-9060-xt-16"
-            ram={32}
-            res="1440p"
-            tier={1}
-            board="B760M"
-            memory="DDR4"
-            power="750W"
-          />
-        </>
-      )}
+      {number === 1 && <Audit embedded />}
+      {number === 2 && <AuditParts />}
+      {number === 3 && <Builds embedded />}
       {number === 4 && (
         <div className="verdict">
           <small>Dragon Age · The Veilguard</small>
@@ -113,8 +106,7 @@ export function Film({ number }: { number: number }) {
           </p>
         </div>
       )}
-      {number !== 4 && <h2>Precios del episodio 04</h2>}
-      <QuoteList region={region} />
+      {number === 4 && <QuoteList region={region} summary />}
     </>
   );
 }

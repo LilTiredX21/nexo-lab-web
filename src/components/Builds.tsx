@@ -1,5 +1,6 @@
 "use client";
 import { quote } from "@/data/marketOffers";
+import { Budget } from "./Budget";
 import { Tower } from "./Tower";
 import { Performance } from "./Performance";
 import { Offer, Product } from "./GpuOffers";
@@ -58,7 +59,7 @@ const baseUS: Record<string, [number, number]> = {
 function estimate(r: BuildRoute, m: Region) {
   const rest = baseUS[r.id],
     offer = quote(r.gpuId, m);
-  if (m === "ES") return "Por cotizar";
+  if (m === "ES" || offer?.soldOut || offer?.aggregator) return "Por cotizar";
   if (offer && rest)
     return rest
       .map((n) => money(Math.round(n * markets[m].rate + offer.cents / 100), m))
@@ -178,7 +179,15 @@ function download(text: string, id: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-export function Builds({ saved = false }: { saved?: boolean }) {
+export function Builds({
+  saved = false,
+  home = false,
+  embedded = false,
+}: {
+  saved?: boolean;
+  home?: boolean;
+  embedded?: boolean;
+}) {
   const { q, update, region: market } = useQuery();
   const stored = useLocal("saved");
   const config = saved ? new URLSearchParams(stored) : q;
@@ -215,8 +224,13 @@ export function Builds({ saved = false }: { saved?: boolean }) {
   const listing = quote(gpu, region);
   const gpuIndex = parts.findIndex((p) => p.role === "GPU");
   const includeGpu =
-    !!listing && !listing.soldOut && !prices[fields[gpuIndex]]?.trim();
+    !!listing &&
+    !listing.soldOut &&
+    !listing.indexed &&
+    !/confirmar/i.test(listing.detail) &&
+    !prices[fields[gpuIndex]]?.trim();
   const combined = total + (includeGpu ? listing.cents / 100 : 0);
+  const limit = parseCost(useLocal("limit:" + region), region);
   const pending = missing - Number(includeGpu);
   const summary =
     (pending ? "Subtotal" : "Total") +
@@ -260,8 +274,10 @@ export function Builds({ saved = false }: { saved?: boolean }) {
     setNotice("");
     setShare("");
     update({ variante: id, piezas, pais: region });
-    listRef.current?.focus({ preventScroll: true });
-    listRef.current?.scrollIntoView();
+    requestAnimationFrame(() => {
+      listRef.current?.focus({ preventScroll: true });
+      listRef.current?.scrollIntoView();
+    });
   }
   if (saved && !stored)
     return (
@@ -290,33 +306,37 @@ export function Builds({ saved = false }: { saved?: boolean }) {
         </Intro>
       ) : (
         <>
-          <div className="studio">
-            <div>
-              <small className="accent">Presupuestos · Diciembre 2026</small>
-              <h1>
-                Elige tu PC
-                <br />
-                para jugar<em>.</em>
-              </h1>
-              <p>
-                Tres configuraciones. Cambia piezas, estima los FPS y compara
-                precios en tu país.
-              </p>
-              <div className="actions">
-                <Market />
-                <Link
-                  className="btn primary"
-                  href={"/comparador?pais=" + region + "#precios"}
-                >
-                  Precios de gráficas ↗
-                </Link>
+          {embedded ? (
+            <Market />
+          ) : (
+            <div className="studio">
+              <div>
+                <small className="accent">Presupuestos · Diciembre 2026</small>
+                <h1>
+                  Elige tu PC
+                  <br />
+                  para jugar<em>.</em>
+                </h1>
+                <p>
+                  Tres configuraciones. Cambia piezas, estima los FPS y compara
+                  precios en tu país.
+                </p>
+                <div className="actions">
+                  <Market />
+                  <Link
+                    className="btn primary"
+                    href={"/comparador?pais=" + region + "#precios"}
+                  >
+                    Precios de gráficas ↗
+                  </Link>
+                </div>
               </div>
+              <Tower hero tier={tier} label={detail?.name} />
             </div>
-            <Tower tier={tier} label={detail?.name} />
-          </div>
+          )}
           <div className="row break selectBuild">
             <h2>Elige tu nivel</h2>
-            <VideoLink />
+            {!embedded && <VideoLink />}
           </div>
           <div className="grid cards">
             {BUILDS.map((b, i) => {
@@ -330,7 +350,7 @@ export function Builds({ saved = false }: { saved?: boolean }) {
               const customized = items.some((p) => p.choice);
               return (
                 <button
-                  className="card"
+                  className={"card level" + i}
                   key={b.id}
                   aria-pressed={active}
                   onClick={() => pick(t.id, active ? choices : "")}
@@ -341,7 +361,19 @@ export function Builds({ saved = false }: { saved?: boolean }) {
                     </small>
                     <em>{active ? "✓" : "↘"}</em>
                   </span>
-                  <strong className="res">{t.res}</strong>
+                  <strong className="res">
+                    {t.res}
+                    {i === 2 ? " exigente" : ""}
+                  </strong>
+                  <span className="purpose">
+                    {
+                      [
+                        "Prioridad al ahorro",
+                        "Precio y rendimiento",
+                        "Máximo rendimiento",
+                      ][i]
+                    }
+                  </span>
                   <span className="art">
                     {card.id &&
                     (quote(card.id, region) || card.id === "rx-9070-xt") ? (
@@ -405,293 +437,346 @@ export function Builds({ saved = false }: { saved?: boolean }) {
           </p>
         </>
       )}
-      <section
-        ref={listRef}
-        className="box list"
-        tabIndex={-1}
-        id={saved ? "guardada" : "lista"}
-      >
-        <div className="row break">
-          <div>
-            <small className="accent">
-              0{tier + 1} / {names[tier]} · {r.res}
-            </small>
-            <h2>
-              {detail?.name || partName("GPU")} · {r.ramGb} GB RAM
-            </h2>
+      {(!home || q.has("variante")) && (
+        <section
+          ref={listRef}
+          className="box list"
+          tabIndex={-1}
+          id={saved ? "guardada" : "lista"}
+        >
+          <div className="row break">
+            <div>
+              <small className="accent">
+                0{tier + 1} / {names[tier]} · {r.res}
+              </small>
+              <h2>
+                {detail?.name || partName("GPU")} · {r.ramGb} GB RAM
+              </h2>
+            </div>
+            {!saved && (
+              <label>
+                Variante
+                <select value={r.id} onChange={(e) => pick(e.target.value)}>
+                  {BUILDS[tier].routes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {labels[t.id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          {!saved && (
-            <label>
-              Variante
-              <select value={r.id} onChange={(e) => pick(e.target.value)}>
-                {BUILDS[tier].routes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {labels[t.id]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <p>
-          Configuración base ·{" "}
-          {region !== "ES" && baseUS[r.id]
-            ? estimate(r, region)
-            : region === "ES"
-              ? "Por cotizar"
-              : r.budgetLabel.split(" · (")[0]}
-        </p>
-        {baseQuote && listing && gpu !== r.gpuId && (
-          <p className="accent">
-            Cambio de gráfica ·{" "}
-            {money(Math.abs(listing.cents - baseQuote.cents) / 100, region)}{" "}
-            {listing.cents > baseQuote.cents ? "más" : "menos"} frente a la
-            configuración base
+          <p>
+            Configuración base ·{" "}
+            {region !== "ES" && baseUS[r.id]
+              ? estimate(r, region)
+              : region === "ES"
+                ? "Por cotizar"
+                : r.budgetLabel.split(" · (")[0]}
           </p>
-        )}
-        <p className="caption">
-          {saved
-            ? "Edita la selección para cambiar piezas."
-            : "Elige alternativas y escribe tus precios para calcular tu total."}{" "}
-          Las referencias de la guía pueden incluir modelos similares. Verifica
-          medidas, BIOS, conectores y potencia antes de comprar.
-        </p>
-        <details className="variants">
-          <summary>Comparar las variantes de este nivel</summary>
-          <div className="grid">
-            {BUILDS[tier].routes.map((item) => (
-              <div key={item.id} className="summary">
-                <b>{labels[item.id]}</b>
-                <p>
-                  {CPUS.find((c) => c.id === item.cpuId)?.name} · {item.ramGb}{" "}
-                  GB RAM
-                </p>
-                <p>
-                  {GPUS.find((g) => g.id === item.gpuId)?.name} · {item.res}
-                </p>
-                <strong>
-                  {region !== "ES" ? "≈ " : ""}
-                  {estimate(item, region)}
-                </strong>
-                <p>
-                  {region !== "ES" && baseUS[item.id]
-                    ? "Gráfica del 17 dic · otras piezas del 8 dic"
-                    : region === "ES"
-                      ? "Completa los precios en EUR"
-                      : item.budgetLabel.split(" · (")[0]}
-                </p>
-                {!saved && item !== r && (
-                  <button onClick={() => pick(item.id)}>Ver variante</button>
+          {baseQuote && listing && gpu !== r.gpuId && (
+            <p className="accent">
+              Cambio de gráfica ·{" "}
+              {money(Math.abs(listing.cents - baseQuote.cents) / 100, region)}{" "}
+              {listing.cents > baseQuote.cents ? "más" : "menos"} frente a la
+              configuración base
+            </p>
+          )}
+          <p className="caption">
+            {saved
+              ? "Edita la selección para cambiar piezas."
+              : "Elige alternativas y escribe tus precios para calcular tu total."}{" "}
+            Las referencias de la guía pueden incluir modelos similares.
+            Verifica medidas, BIOS, conectores y potencia antes de comprar.
+          </p>
+          <details className="variants">
+            <summary>Comparar las variantes de este nivel</summary>
+            <div className="grid">
+              {BUILDS[tier].routes.map((item) => (
+                <div key={item.id} className="summary">
+                  <b>{labels[item.id]}</b>
+                  <p>
+                    {CPUS.find((c) => c.id === item.cpuId)?.name} · {item.ramGb}{" "}
+                    GB RAM
+                  </p>
+                  <p>
+                    {GPUS.find((g) => g.id === item.gpuId)?.name} · {item.res}
+                  </p>
+                  <strong>
+                    {region !== "ES" ? "≈ " : ""}
+                    {estimate(item, region)}
+                  </strong>
+                  <p>
+                    {region !== "ES" && baseUS[item.id]
+                      ? "Gráfica del 17 dic · otras piezas del 8 dic"
+                      : region === "ES"
+                        ? "Completa los precios en EUR"
+                        : item.budgetLabel.split(" · (")[0]}
+                  </p>
+                  {!saved && item !== r && (
+                    <button onClick={() => pick(item.id)}>Ver variante</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
+          <Budget
+            region={region}
+            readonly={saved}
+            items={parts.map((p, i) => ({
+              label: roles[p.role],
+              amount:
+                amounts[i] ??
+                (includeGpu && i === gpuIndex ? listing.cents / 100 : null),
+              source: p.ref,
+              alternatives: p.options.flatMap((opt, index) => {
+                if (opt.blocked || index === p.choice) return [];
+                const reference = quote(opt.id || "", region);
+                const raw = prices[p.role + "-" + index]?.trim();
+                const cost = raw
+                  ? parseCost(raw, region)
+                  : reference &&
+                      !reference.soldOut &&
+                      !reference.indexed &&
+                      !/confirmar/i.test(reference.detail)
+                    ? reference.cents / 100
+                    : null;
+                return cost
+                  ? [
+                      {
+                        name: opt.name,
+                        cost,
+                        choice: index,
+                        source: raw ? "Tu precio" : reference!.seller,
+                      },
+                    ]
+                  : [];
+              }),
+            }))}
+            apply={(next) =>
+              update({
+                piezas: next
+                  .map((v, i) => (v < 0 ? choices[i] : String(v)))
+                  .join(""),
+                variante: r.id,
+                pais: region,
+              })
+            }
+          />
+          <Performance
+            cpu={cpu}
+            gpu={gpu}
+            tier={tier}
+            ram={r.ramGb}
+            res={r.res}
+            board={partName("BOARD")}
+            memory={partName("RAM")}
+            power={partName("PSU")}
+          />
+          <div className="liveTotal" aria-live="polite">
+            <div>
+              <small>
+                {pending ? "Subtotal" : "Total"}{" "}
+                {includeGpu ? "con gráfica de referencia" : "personal"}
+              </small>
+              <strong>{money(combined, region)}</strong>
+              {limit && (
+                <span className="limitHint">
+                  {combined > limit ? "Exceso · " : "Restan "}
+                  {money(Math.abs(limit - combined), region)}
+                </span>
+              )}
+            </div>
+            <span>{pending ? pending + " por cotizar" : "7 de 7 piezas"}</span>
+            <a
+              className="btn"
+              href="#compartir"
+              onClick={() => setShare(new URL(url, location.origin).href)}
+            >
+              Compartir ↓
+            </a>
+          </div>
+          <div className="parts">
+            {parts.map((p, i) => (
+              <article key={p.role} className="part" data-model={p.id}>
+                <div className="piece">
+                  {p.image ? (
+                    <Image width={72} height={72} src={p.image} alt="" />
+                  ) : (
+                    <b>{p.role}</b>
+                  )}
+                  <div>
+                    <Link href={"/academia?categoria=" + p.role + "&" + params}>
+                      {roles[p.role]} ↗
+                    </Link>
+                    <h3>{p.name}</h3>
+                    <p>
+                      {p.ref || "Por cotizar en " + markets[region].currency}
+                    </p>
+                    {p.role === "GPU" && p.id && (
+                      <Offer id={p.id} linkOnly region={region} />
+                    )}
+                    {p.altRef && <p>Otro modelo · {p.altRef}</p>}
+                  </div>
+                </div>
+                {!saved && p.options.length > 1 && (
+                  <details>
+                    <summary>Alternativas ({p.options.length - 1})</summary>
+                    {p.options.map((opt, k) => (
+                      <div className="option" key={k}>
+                        <button
+                          disabled={opt.blocked}
+                          aria-pressed={p.choice === k}
+                          onClick={() => {
+                            const next = choices.split("");
+                            next[i] = String(k);
+                            update({
+                              piezas: next.join(""),
+                              variante: r.id,
+                              pais: region,
+                            });
+                            setShare("");
+                            setNotice("");
+                          }}
+                        >
+                          {opt.name}
+                        </button>
+                        <p>
+                          {opt.reason || opt.note}{" "}
+                          {opt.prices
+                            .filter((v) => v.region === region)
+                            .map((v) => v.label)
+                            .join(" ")}
+                        </p>
+                      </div>
+                    ))}
+                  </details>
                 )}
-              </div>
+                <PriceField
+                  label={"Mi precio · " + roles[p.role]}
+                  value={prices[fields[i]] || ""}
+                  region={region}
+                  onChange={(v) => {
+                    if (
+                      !store(key, JSON.stringify({ ...prices, [fields[i]]: v }))
+                    )
+                      setNotice(
+                        "Habilita el almacenamiento para guardar importes.",
+                      );
+                  }}
+                />
+              </article>
             ))}
           </div>
-        </details>
-        <Performance
-          cpu={cpu}
-          gpu={gpu}
-          tier={tier}
-          ram={r.ramGb}
-          res={r.res}
-          board={partName("BOARD")}
-          memory={partName("RAM")}
-          power={partName("PSU")}
-        />
-        <div className="liveTotal" aria-live="polite">
-          <div>
+          <div className="summary" id="compartir">
             <small>
               {pending ? "Subtotal" : "Total"}{" "}
               {includeGpu ? "con gráfica de referencia" : "personal"}
             </small>
-            <strong>{money(combined, region)}</strong>
-          </div>
-          <span>{pending ? pending + " por cotizar" : "7 de 7 piezas"}</span>
-          <a
-            className="btn"
-            href="#compartir"
-            onClick={() => setShare(new URL(url, location.origin).href)}
-          >
-            Compartir ↓
-          </a>
-        </div>
-        <div className="parts">
-          {parts.map((p, i) => (
-            <article key={p.role} className="part" data-model={p.id}>
-              <div className="piece">
-                {p.image ? (
-                  <Image width={72} height={72} src={p.image} alt="" />
-                ) : (
-                  <b>{p.role}</b>
-                )}
-                <div>
-                  <Link href={"/academia?categoria=" + p.role + "&" + params}>
-                    {roles[p.role]} ↗
-                  </Link>
-                  <h3>{p.name}</h3>
-                  <p>{p.ref || "Por cotizar en " + markets[region].currency}</p>
-                  {p.role === "GPU" && p.id && (
-                    <Offer id={p.id} linkOnly region={region} />
-                  )}
-                  {p.altRef && <p>Otro modelo · {p.altRef}</p>}
-                </div>
-              </div>
-              {!saved && p.options.length > 1 && (
-                <details>
-                  <summary>Alternativas ({p.options.length - 1})</summary>
-                  {p.options.map((opt, k) => (
-                    <div className="option" key={k}>
-                      <button
-                        disabled={opt.blocked}
-                        aria-pressed={p.choice === k}
-                        onClick={() => {
-                          const next = choices.split("");
-                          next[i] = String(k);
-                          update({
-                            piezas: next.join(""),
-                            variante: r.id,
-                            pais: region,
-                          });
-                          setShare("");
-                          setNotice("");
-                        }}
-                      >
-                        {opt.name}
-                      </button>
-                      <p>
-                        {opt.reason || opt.note}{" "}
-                        {opt.prices
-                          .filter((v) => v.region === region)
-                          .map((v) => v.label)
-                          .join(" ")}
-                      </p>
-                    </div>
-                  ))}
-                </details>
-              )}
-              <PriceField
-                label={"Mi precio · " + roles[p.role]}
-                value={prices[fields[i]] || ""}
-                region={region}
-                onChange={(v) => {
-                  if (
-                    !store(key, JSON.stringify({ ...prices, [fields[i]]: v }))
-                  )
+            <h2>{money(combined, region)}</h2>
+            <p>
+              {pending
+                ? pending + " de 7 piezas por cotizar"
+                : "7 precios ingresados"}{" "}
+              ·{" "}
+              {includeGpu
+                ? "Incluye la gráfica al precio publicado. Tu importe tiene prioridad."
+                : "Se suman tus importes."}{" "}
+              Se guardan en este navegador.
+            </p>
+            <div className="actions">
+              {!saved && (
+                <button
+                  className="primary"
+                  onClick={() =>
                     setNotice(
-                      "Habilita el almacenamiento para guardar importes.",
-                    );
-                }}
-              />
-            </article>
-          ))}
-        </div>
-        <div className="summary" id="compartir">
-          <small>
-            {pending ? "Subtotal" : "Total"}{" "}
-            {includeGpu ? "con gráfica de referencia" : "personal"}
-          </small>
-          <h2>{money(combined, region)}</h2>
-          <p>
-            {pending
-              ? pending + " de 7 piezas por cotizar"
-              : "7 precios ingresados"}{" "}
-            ·{" "}
-            {includeGpu
-              ? "Incluye la gráfica al precio publicado. Tu importe tiene prioridad."
-              : "Se suman tus importes."}{" "}
-            Se guardan en este navegador.
-          </p>
-          <div className="actions">
-            {!saved && (
-              <button
-                className="primary"
-                onClick={() =>
-                  setNotice(
-                    store("saved", params.toString())
-                      ? "Selección guardada en Mi PC"
-                      : "No se pudo guardar",
-                  )
-                }
-              >
-                {stored && stored !== params.toString()
-                  ? "Reemplazar mi PC"
-                  : "Guardar en Mi PC"}
-              </button>
-            )}
-            {saved && (
-              <button
-                onClick={() => {
-                  if (
-                    confirm(
-                      "¿Quitar esta selección de Mi PC? Se conservarán tus precios locales.",
+                      store("saved", params.toString())
+                        ? "Selección guardada en Mi PC"
+                        : "No se pudo guardar",
                     )
-                  )
-                    store("saved", "");
-                }}
-              >
-                Quitar de Mi PC
-              </button>
-            )}
-            <button onClick={() => download(txt, r.id + "-" + region)}>
-              Descargar TXT ↓
-            </button>
-            <Copy label="Copiar lista" text={txt} />
-            <button
-              onClick={() => setShare(new URL(url, location.origin).href)}
-            >
-              Compartir
-            </button>
-          </div>
-          {share && (
-            <div className="share">
-              <p>
-                El enlace incluye la selección, sin precios personales. Un
-                enlace local solo funciona aquí.
-              </p>
-              <input
-                aria-label="Enlace de selección"
-                readOnly
-                value={share}
-                onFocus={(e) => e.target.select()}
-              />
-              <div className="actions">
-                <Copy text={share} />
-                <a
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  href={
-                    "https://wa.me/?text=" +
-                    encodeURIComponent("Mi PC de Nexo Lab · " + share)
                   }
                 >
-                  WhatsApp ↗
-                </a>
-              </div>
+                  {stored && stored !== params.toString()
+                    ? "Reemplazar mi PC"
+                    : "Guardar en Mi PC"}
+                </button>
+              )}
+              {saved && (
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "¿Quitar esta selección de Mi PC? Se conservarán tus precios locales.",
+                      )
+                    )
+                      store("saved", "");
+                  }}
+                >
+                  Quitar de Mi PC
+                </button>
+              )}
+              <button onClick={() => download(txt, r.id + "-" + region)}>
+                Descargar TXT ↓
+              </button>
+              <Copy label="Copiar lista" text={txt} />
+              <button
+                onClick={() => setShare(new URL(url, location.origin).href)}
+              >
+                Compartir
+              </button>
             </div>
-          )}
-          <span role="status">{notice}</span>
-        </div>
-        <div className="actions">
-          <Link className="btn" href={"/auditor?" + audit}>
-            Revisar esta PC →
-          </Link>
-          <Link
-            className="btn"
-            href={
-              "/comparador?a=" +
-              gpu +
-              "&b=" +
-              (gpu === "rtx-5060" ? "rx-9060-xt-16" : "rtx-5060") +
-              "&res=" +
-              r.res +
-              "&pais=" +
-              region
-            }
-          >
-            Comparar gráfica ↗
-          </Link>
-          <Link href="/guias/ram-y-grafica">DDR4 frente a DDR5 →</Link>
-        </div>
-      </section>
+            {share && (
+              <div className="share">
+                <p>
+                  El enlace incluye la selección, sin precios personales. Un
+                  enlace local solo funciona aquí.
+                </p>
+                <input
+                  aria-label="Enlace de selección"
+                  readOnly
+                  value={share}
+                  onFocus={(e) => e.target.select()}
+                />
+                <div className="actions">
+                  <Copy text={share} />
+                  <a
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href={
+                      "https://wa.me/?text=" +
+                      encodeURIComponent("Mi PC de Nexo Lab · " + share)
+                    }
+                  >
+                    WhatsApp ↗
+                  </a>
+                </div>
+              </div>
+            )}
+            <span role="status">{notice}</span>
+          </div>
+          <div className="actions">
+            <Link className="btn" href={"/auditor?" + audit}>
+              Revisar esta PC →
+            </Link>
+            <Link
+              className="btn"
+              href={
+                "/comparador?a=" +
+                gpu +
+                "&b=" +
+                (gpu === "rtx-5060" ? "rx-9060-xt-16" : "rtx-5060") +
+                "&res=" +
+                r.res +
+                "&pais=" +
+                region
+              }
+            >
+              Comparar gráfica ↗
+            </Link>
+            <Link href="/guias/ram-y-grafica">DDR4 frente a DDR5 →</Link>
+          </div>
+        </section>
+      )}
     </>
   );
 }

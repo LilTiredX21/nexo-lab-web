@@ -1,4 +1,5 @@
 "use client";
+import { GameBars } from "./GameBars";
 import { quote } from "@/data/marketOffers";
 import { Offer, QuoteList, Product, Verdict } from "./GpuOffers";
 import { useState } from "react";
@@ -29,17 +30,58 @@ function Picker({
   value: string;
   change: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const normalize = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const selected = items.find((t) => t.id === value);
+  const filtered = items.filter((t) =>
+    normalize(t.name).includes(normalize(query)),
+  );
   return (
-    <label>
-      {title}
-      <select value={value} onChange={(e) => change(e.target.value)}>
-        {items.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="pick">
+      <label>
+        {title}
+        <input
+          type="search"
+          aria-label={"Buscar " + title}
+          placeholder="Buscar modelo"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      {query ? (
+        <div className="results">
+          {filtered.length ? (
+            filtered.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                onClick={() => {
+                  change(t.id);
+                  setQuery("");
+                }}
+              >
+                {t.name}
+              </button>
+            ))
+          ) : (
+            <p>Sin resultados</p>
+          )}
+        </div>
+      ) : (
+        <select
+          aria-label={title}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+        >
+          {items.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {selected && <span className="fullModel">{selected.name}</span>}
+    </div>
   );
 }
 function Costs({
@@ -148,7 +190,7 @@ export function RamGuide() {
     </>
   );
 }
-export function Audit() {
+export function Audit({ embedded = false }: { embedded?: boolean } = {}) {
   const { q, region, update } = useQuery();
   const price = q.get("modo") === "coste" || (!q.has("modo") && q.has("board"));
   const cpu =
@@ -163,13 +205,15 @@ export function Audit() {
   const origin = q.get("origen");
   return (
     <>
-      <Intro
-        tag="Auditor / PC"
-        title="Revisa tu PC"
-        text="Estima cómo rendiría tu equipo o revisa cómo repartes el dinero."
-      >
-        <VideoLink index={2} />
-      </Intro>
+      {!embedded && (
+        <Intro
+          tag="Auditor / PC"
+          title="Revisa tu PC"
+          text="Estima cómo rendiría tu equipo o revisa cómo repartes el dinero."
+        >
+          <VideoLink index={2} />
+        </Intro>
+      )}
       <Options
         items={["Rendimiento", "Mi cotización"]}
         current={price ? "Mi cotización" : "Rendimiento"}
@@ -305,7 +349,14 @@ export function Audit() {
 function priceTag(x: Gpu | Cpu, region: Region) {
   const o = quote(x.id, region);
   return o
-    ? o.amount + (o.soldOut ? " · Agotada" : " · 17 dic")
+    ? o.amount +
+        (o.soldOut
+          ? " · Agotada"
+          : o.indexed
+            ? " · Indexada"
+            : o.aggregator
+              ? " · Confirmar"
+              : " · 17 dic")
     : x.streetUsd
       ? "US$" + x.streetUsd + " · 8 dic"
       : "—";
@@ -384,6 +435,60 @@ function Value({
     </section>
   );
 }
+function Priority({
+  a,
+  b,
+  res,
+  region,
+}: {
+  a: Gpu;
+  b: Gpu;
+  res: (typeof RESOLUTIONS)[number];
+  region: Region;
+}) {
+  const { q, update } = useQuery();
+  const items = ["Juegos", "Presupuesto", "Texturas", "Consumo"];
+  const mode = items.find((v) => q.get("uso") === v) || items[0];
+  const one = quote(a.id, region),
+    two = quote(b.id, region);
+  const winner = gpuFps(a, res) > gpuFps(b, res) ? a : b;
+  const gap = Math.abs(gpuFps(a, res) - gpuFps(b, res));
+  const message =
+    mode === "Juegos"
+      ? gap < 1
+        ? "Rendimiento estimado similar en juegos."
+        : winner.name + " ofrece más FPS estimados a " + res + "."
+      : mode === "Texturas"
+        ? a.vram === b.vram
+          ? "Ambas tienen la misma capacidad de memoria."
+          : (a.vram > b.vram ? a : b).name +
+            " ofrece más margen para texturas. La memoria por sí sola no determina los FPS."
+        : mode === "Consumo"
+          ? a.tbp === b.tbp
+            ? "Las dos tienen la misma potencia de placa."
+            : (a.tbp < b.tbp ? a : b).name +
+              " tiene " +
+              Math.abs(a.tbp - b.tbp) +
+              " W menos de potencia de placa."
+          : !one ||
+              !two ||
+              one.soldOut ||
+              two.soldOut ||
+              one.aggregator ||
+              two.aggregator
+            ? "Faltan dos ofertas disponibles. Introduce tus cotizaciones en Rendimiento por precio."
+            : one.cents === two.cents
+              ? "Las dos fichas tienen el mismo precio."
+              : (one.cents < two.cents ? a : b).name +
+                " tiene el menor precio publicado. Confirma el total con envío.";
+  return (
+    <section className="priority">
+      <h3>¿Qué te importa más?</h3>
+      <Options items={items} current={mode} onPick={(uso) => update({ uso })} />
+      <p aria-live="polite">{message}</p>
+    </section>
+  );
+}
 export function Compare() {
   const { q, update, region } = useQuery();
   const isCPU = q.get("tipo") === "CPU";
@@ -395,6 +500,9 @@ export function Compare() {
     items.find((t) => t.id === q.get("b") && t !== a) ??
     items.find(
       (t) => t !== a && t.id === (isCPU ? "cu9-285k" : "rtx-5060-ti-16"),
+    ) ??
+    items.find(
+      (t) => t !== a && t.id === (isCPU ? "r7-9800x3d" : "rx-9060-xt-16"),
     ) ??
     items.find((t) => t !== a)!;
   const res = RESOLUTIONS.find((r) => r === q.get("res")) || "1440p";
@@ -478,28 +586,49 @@ export function Compare() {
             : "Rendimiento similar"}{" "}
           · {isCPU ? "1080p" : res}
         </h3>
+        {"vram" in a && "vram" in b && (
+          <>
+            <p>
+              {a.vram === b.vram
+                ? "Misma capacidad de VRAM"
+                : (a.vram > b.vram ? a.name : b.name) +
+                  " tiene " +
+                  Math.round(
+                    (Math.max(a.vram, b.vram) / Math.min(a.vram, b.vram) - 1) *
+                      100,
+                  ) +
+                  " % más VRAM"}{" "}
+              · Potencia de placa de {a.tbp} W y {b.tbp} W
+            </p>
+            <Priority a={a} b={b} res={res} region={region} />
+            <GameBars a={a} b={b} res={res} />
+          </>
+        )}
         <Verdict a={a.id} b={b.id} region={region} res={res} />
-        <table>
-          <thead>
-            <tr>
-              <th>Métrica</th>
-              <th>{a.name}</th>
-              <th>{b.name}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {measurements(a, b, region).map(([k, x, y]) => (
-              <tr key={k}>
-                <th>{k}</th>
-                <td>{x}</td>
-                <td>{y}</td>
+        <details className="specSheet">
+          <summary>Ficha técnica completa</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Métrica</th>
+                <th>{a.name}</th>
+                <th>{b.name}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {measurements(a, b, region).map(([k, x, y]) => (
+                <tr key={k}>
+                  <th>{k}</th>
+                  <td>{x}</td>
+                  <td>{y}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
         <Method />
       </section>
-      {!isCPU && <QuoteList region={region} />}
+
       <Value
         key={region + a.id + b.id}
         region={region}
@@ -508,6 +637,7 @@ export function Compare() {
         va={va}
         vb={vb}
       />
+      {!isCPU && <QuoteList region={region} />}
     </>
   );
 }

@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+export const siteOrigin = new URL(
+  process.env.NEXT_PUBLIC_SITE_URL || "https://nexo-lab-web.vercel.app",
+).origin;
 export function pageMeta(
   title: string,
   description: string,

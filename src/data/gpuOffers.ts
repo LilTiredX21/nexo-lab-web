@@ -33,8 +33,8 @@ export const gpuOffers = {
     model: "RX 9060 XT · 8 GB",
     edition: "Gigabyte Gaming OC",
     sku: "GV-R9060XTGAMING OC-8GD",
-    cents: 62080,
-    seller: "roboshine · envío desde China",
+    cents: 69999,
+    seller: "TECH EDGE · envío desde China",
     url: "https://www.newegg.com/gigabyte-gv-r9060xtgaming-oc-8gd-radeon-rx-9060-xt-8gb-graphics-card-triple-fans/p/N82E16814932807",
   },
   "rx-9060-xt-16": {

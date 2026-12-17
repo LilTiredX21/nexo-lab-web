@@ -9,7 +9,7 @@ export const metadata = pageMeta(
 export default function Page() {
   return (
     <>
-      <Builds />
+      <Builds home />
       <Tools />
       <section className="block">
         <small className="accent">Desde YouTube</small>

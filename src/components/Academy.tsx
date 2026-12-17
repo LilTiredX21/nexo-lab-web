@@ -196,7 +196,21 @@ export function Translator() {
             ))}
           </div>
           <p>{result.verdict}</p>
-          {result.variants && (result.variants.length>1||(!part&&result.variants.length)) ? <div className="actions variantsChoice">{result.variants.map(g=><button key={g.id} aria-pressed={g.id===part?.id} onClick={()=>update({modelo:g.name})}>{g.vram} GB</button>)}</div>:null}{part ? (
+          {result.variants &&
+          (result.variants.length > 1 || (!part && result.variants.length)) ? (
+            <div className="actions variantsChoice">
+              {result.variants.map((g) => (
+                <button
+                  key={g.id}
+                  aria-pressed={g.id === part?.id}
+                  onClick={() => update({ modelo: g.name })}
+                >
+                  {g.vram} GB
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {part ? (
             <>
               <h3>{part.name}</h3>
               <p>

@@ -1,13 +1,8 @@
 import { CPUS } from "@/data/cpus";
 import { GPUS } from "@/data/gpus";
-import { gpuFps, runCheck, cpuCap, type Resolution } from "@/lib/estimate";
+import { runCheck, cpuCap, type Resolution } from "@/lib/estimate";
 import { Tower } from "./Tower";
-const games: [string, number][] = [
-  ["Delta Force", 105],
-  ["God of War Ragnarök", 101],
-  ["The Last of Us Part I", 65],
-  ["Oblivion Remastered", 41],
-];
+import { games, gameRate } from "./GameBars";
 export function Performance({
   cpu,
   gpu,
@@ -41,8 +36,6 @@ export function Performance({
   const ddr = memory.match(/DDR[45]/)?.[0],
     watts = Number(power.match(/(\d{3,4})\s*W/i)?.[1]);
   const check = runCheck(c, g, ram, res);
-  const ref = GPUS.find((x) => x.id === "rx-9060-xt-16")!;
-  const ratio = gpuFps(g, res) / gpuFps(ref, "1440p");
   const checks: [boolean, string][] = [
     [!!socket && socket === c.socket, "Socket " + c.socket],
     [
@@ -60,12 +53,15 @@ export function Performance({
         <Tower label={g.name} tier={tier} />
       </div>
       <div>
-        <small className="accent">Estimación · {res}</small>
+        <small className="accent">Rendimiento estimado · {res}</small>
         <h3>
           {c.name} + {g.name}
         </h3>
         {games.map(([title, n]) => {
-          const fps = Math.round(Math.min(n * ratio, cpuCap(c)));
+          const estimate = gameRate(g, res, n);
+          if (!estimate)
+            return <p key={title}>{title} · Sin datos suficientes</p>;
+          const fps = Math.round(Math.min(estimate, cpuCap(c)));
           return (
             <div className="game" key={title}>
               <span>{title}</span>
