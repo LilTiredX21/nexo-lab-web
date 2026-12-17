@@ -1,3 +1,4 @@
+import {offerLabel} from "./gpuOffers"
 export type PartRole = "CPU" | "GPU" | "BOARD" | "RAM" | "SSD" | "PSU" | "CASE";
 
 export type PriceTag = {
@@ -415,20 +416,20 @@ export const BUILDS: BuildPreset[] = [
           },
           {
             role: "GPU",
-            shortVoice: "RX 9060 XT 16 GB · ~$790",
+            shortVoice: "RX 9060 XT 16 GB · US$759.99",
             name: "AMD Radeon RX 9060 XT 16 GB GDDR6 (FSR 4 · RDNA 4)",
             id: "rx-9060-xt-16",
             image: "/parts/rx-9060-xt.png",
             prices: [
-              { region: "US", label: "US ~$719–$810", hi: true },
+              { region: "US", label: offerLabel("rx-9060-xt-16"), hi: true },
               { region: "MX", label: "MX ~$13,419–$16,339 (CyberPuerta/AMX)" },
             ],
             alternatives: [
               {
-                name: "NVIDIA GeForce RTX 5060 Ti 16 GB (reemplazo clave en Colombia)",
+                name: "NVIDIA GeForce RTX 5060 Ti 16 GB",
                 image: "/parts/rtx-5060-ti.png",
                 prices: [
-                  { region: "US", label: "US ~$840" },
+                  { region: "US", label: offerLabel("rtx-5060-ti-16") },
                   { region: "CO", label: "CO ~$3.16M (Infoshop) – $4.30M (Tauret)" },
                   { region: "MX", label: "MX ~$17,869–$19,239" },
                 ],
@@ -540,12 +541,12 @@ export const BUILDS: BuildPreset[] = [
           },
           {
             role: "GPU",
-            shortVoice: "RTX 5060 8 GB · ~$520",
-            name: "ASUS Dual GeForce RTX 5060 8 GB GDDR7 OC (DLSS 4)",
+            shortVoice: "RTX 5060 8 GB · US$499.99",
+            name: "GeForce RTX 5060 8 GB GDDR7 (DLSS 4)",
             id: "rtx-5060",
             image: "/parts/rtx-5060.png",
             prices: [
-              { region: "US", label: "US ~$520", hi: true },
+              { region: "US", label: offerLabel("rtx-5060"), hi: true },
               { region: "CO", label: "CO ~$2.32M–$2.37M" },
               { region: "MX", label: "MX ~$8,299 (AMX) – $11.5K" },
             ],
@@ -825,12 +826,12 @@ export const BUILDS: BuildPreset[] = [
           },
           {
             role: "GPU",
-            shortVoice: "RX 9060 XT 16 GB · ~$790",
-            name: "XFX Swift AMD Radeon RX 9060 XT OC 16 GB",
+            shortVoice: "RX 9060 XT 16 GB · US$759.99",
+            name: "AMD Radeon RX 9060 XT 16 GB",
             id: "rx-9060-xt-16",
             image: "/parts/rx-9060-xt.png",
             prices: [
-              { region: "US", label: "US ~$790", hi: true },
+              { region: "US", label: offerLabel("rx-9060-xt-16"), hi: true },
               { region: "MX", label: "MX ~$13,419–$16,339" },
             ],
           },

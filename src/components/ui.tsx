@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
-import { amazonUrl, hasAffiliateConfig, mercadoLibreUrl } from "@/lib/affiliate";
+import {
+  amazonUrl,
+  hasAffiliateConfig,
+  mercadoLibreUrl,
+} from "@/lib/affiliate";
 
 export function Panel({
   title,
@@ -59,22 +63,42 @@ export function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function BuyLinks({ id, query, streetUsd }: { id: string; query: string; streetUsd?: number }) {
+export function BuyLinks({
+  id,
+  query,
+  streetUsd,
+}: {
+  id: string;
+  query: string;
+  streetUsd?: number;
+}) {
   if (!hasAffiliateConfig()) {
     return (
       <div className="price-ref-row">
         <span className="price-pill">
-          {streetUsd ? `REF. DIC 2026: ~${usd(streetUsd)} US` : "SOLO REFERENCIA TÉCNICA (SIN LINKS DE AFILIADO)"}
+          {streetUsd
+            ? `REF. DIC 2026: ~${usd(streetUsd)} US`
+            : "SOLO REFERENCIA TÉCNICA (SIN LINKS DE AFILIADO)"}
         </span>
       </div>
     );
   }
   return (
     <div className="buy">
-      <a className="btn" href={amazonUrl(id, query)} target="_blank" rel="noopener noreferrer sponsored">
+      <a
+        className="btn"
+        href={amazonUrl(id, query)}
+        target="_blank"
+        rel="noopener noreferrer sponsored"
+      >
         [ AMAZON ]
       </a>
-      <a className="btn ghost" href={mercadoLibreUrl(id, query)} target="_blank" rel="noopener noreferrer sponsored">
+      <a
+        className="btn ghost"
+        href={mercadoLibreUrl(id, query)}
+        target="_blank"
+        rel="noopener noreferrer sponsored"
+      >
         [ MERCADO LIBRE ]
       </a>
     </div>

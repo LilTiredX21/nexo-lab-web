@@ -5,8 +5,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
-    unoptimized: true,
+    imageSizes: [80, 128, 160, 240, 320, 480],
   },
 };
 
 export default nextConfig;
+

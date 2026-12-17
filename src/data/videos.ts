@@ -14,7 +14,7 @@ export const CHANNEL_VIDEOS: ChannelVideo[] = [
     id: "lcCBeWCqcSc",
     tag: "LARGO #03 // DIC 2026",
     title: "Armar PC Gamer Hoy: 3 Presupuestos Reales",
-    summary: "Tres niveles completos (desde ~$830 LATAM hasta 1440p) con el atajo DDR4 + 16 GB VRAM y precios verificados.",
+    summary: "Tres niveles completos (desde ~$830 LATAM hasta 1440p) con el atajo DDR4 + 16 GB VRAM y referencias por mercado.",
     url: "https://youtu.be/lcCBeWCqcSc",
     ctaLabel: "[ VER LISTAS ]",
     targetMode: "builds",

@@ -67,7 +67,7 @@ export function runCheck(cpu: Cpu, gpu: Gpu, ramGb: number, res: Resolution): Ch
     alerts.push({
       level: gpu.vram <= need - 4 ? "crit" : "warn",
       title: `VRAM ${gpu.vram} GB < ${need} GB recomendados`,
-      detail: `A ${res} en Ultra, los juegos nuevos llenan la memoria de video: aparecen tirones (1% low) y texturas borrosas. Baja texturas a Alto o usa reescalado.`,
+      detail: `A ${res} en Ultra, algunos juegos pueden mostrar tirones y texturas borrosas. Baja texturas a Alto o usa reescalado.`,
     });
   } else {
     alerts.push({ level: "ok", title: `VRAM ${gpu.vram} GB suficiente`, detail: `Cumple los ${need} GB recomendados para ${res} Ultra.` });
@@ -76,7 +76,7 @@ export function runCheck(cpu: Cpu, gpu: Gpu, ramGb: number, res: Resolution): Ch
   if (limiter === "CPU" && bottleneckPct > 12) {
     alerts.push({
       level: bottleneckPct > 25 ? "crit" : "warn",
-      title: `CPU limita ~${Math.round(bottleneckPct)}%`,
+      title: `Posible límite del procesador`,
       detail: `Tu ${gpu.name} podría dar más FPS a ${res}, pero el ${cpu.name} no alcanza a alimentarla. Subir resolución o mejorar CPU aprovecha mejor la GPU.`,
     });
   }
@@ -110,3 +110,4 @@ export function runCheck(cpu: Cpu, gpu: Gpu, ramGb: number, res: Resolution): Ch
 /** FPS por cada 100 USD de precio de lanzamiento (1440p). */
 export const gpuValue = (gpu: Gpu) => (gpu.fps1440 / gpu.msrp) * 100;
 export const cpuValue = (cpu: Cpu) => (cpu.gaming / cpu.msrp) * 100;
+

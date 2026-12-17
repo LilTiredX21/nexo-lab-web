@@ -1,9 +1,10 @@
+import {gpuOffers} from "./gpuOffers"
 /**
- * Catálogo de GPUs — Nexo Lab (actualizado 8 diciembre 2026)
+ * Catálogo de GPUs — Nexo Lab (base del 8 dic 2026, cinco precios revisados el 17 dic)
  *
  * fps1440: promedio aproximado de FPS a 1440p Ultra, rasterizado nativo (sin reescalado ni
  * generación de fotogramas), en la escala de Tom's Hardware GPU Benchmarks Hierarchy.
- * streetUsd: precio de referencia verificado en dic 2026 (Amazon US o mercado usado según nota).
+ * streetUsd: precio de referencia verificado en dic 2026 (ver gpuOffers para las cinco fichas de Newegg).
  */
 
 export type Brand = "NVIDIA" | "AMD" | "Intel";
@@ -43,9 +44,9 @@ export const GPUS: Gpu[] = [
   { id: "rtx-5080", name: "RTX 5080", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 16, bus: 256, memType: "GDDR7", tbp: 360, msrp: 999, fps1440: 128.3, measured: true, upscaler: "DLSS 4 + MFG", rtTier: 5 },
   { id: "rtx-5070-ti", name: "RTX 5070 Ti", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 16, bus: 256, memType: "GDDR7", tbp: 300, msrp: 749, fps1440: 116.8, measured: true, upscaler: "DLSS 4 + MFG", rtTier: 4 },
   { id: "rtx-5070", name: "RTX 5070", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 12, bus: 192, memType: "GDDR7", tbp: 250, msrp: 549, streetUsd: 1078, fps1440: 96, measured: true, upscaler: "DLSS 4 + MFG", rtTier: 4, note: "80–110+ FPS en 1440p; en dic 2026 ronda ~$1,078 US / $4.76M–$4.90M COP." },
-  { id: "rtx-5060-ti-16", name: "RTX 5060 Ti 16GB", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 16, bus: 128, memType: "GDDR7", tbp: 180, msrp: 429, streetUsd: 840, fps1440: 73, measured: true, upscaler: "DLSS 4 + MFG", rtTier: 3, note: "En Colombia vimos de $3.16M a $4.30M COP entre tiendas." },
-  { id: "rtx-5060-ti-8", name: "RTX 5060 Ti 8GB", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 8, bus: 128, memType: "GDDR7", tbp: 180, msrp: 379, streetUsd: 570, fps1440: 66, measured: false, upscaler: "DLSS 4 + MFG", rtTier: 3, note: "Mismo chip que la de 16 GB, pero se queda sin VRAM en juegos pesados." },
-  { id: "rtx-5060", name: "RTX 5060", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 8, bus: 128, memType: "GDDR7", tbp: 145, msrp: 299, streetUsd: 520, fps1440: 55, measured: false, upscaler: "DLSS 4 + MFG", rtTier: 3, note: "Ronda $520 US / $2.32M COP / $8,299 MXN en Amazon MX." },
+  { id: "rtx-5060-ti-16", name: "RTX 5060 Ti 16GB", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 16, bus: 128, memType: "GDDR7", tbp: 180, msrp: 429, streetUsd: gpuOffers["rtx-5060-ti-16"].cents / 100, fps1440: 73, measured: true, upscaler: "DLSS 4 + MFG", rtTier: 3, note: gpuOffers["rtx-5060-ti-16"].edition+" · "+gpuOffers["rtx-5060-ti-16"].sku },
+  { id: "rtx-5060-ti-8", name: "RTX 5060 Ti 8GB", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 8, bus: 128, memType: "GDDR7", tbp: 180, msrp: 379, streetUsd: gpuOffers["rtx-5060-ti-8"].cents / 100, fps1440: 66, measured: false, upscaler: "DLSS 4 + MFG", rtTier: 3, note: gpuOffers["rtx-5060-ti-8"].edition+" · "+gpuOffers["rtx-5060-ti-8"].sku },
+  { id: "rtx-5060", name: "RTX 5060", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 8, bus: 128, memType: "GDDR7", tbp: 145, msrp: 299, streetUsd: gpuOffers["rtx-5060"].cents / 100, fps1440: 55, measured: false, upscaler: "DLSS 4 + MFG", rtTier: 3, note: gpuOffers["rtx-5060"].edition+" · "+gpuOffers["rtx-5060"].sku },
   { id: "rtx-5050", name: "RTX 5050", brand: "NVIDIA", family: "RTX 50", year: 2025, vram: 8, bus: 128, memType: "GDDR6", tbp: 130, msrp: 249, streetUsd: 450, fps1440: 42, measured: false, upscaler: "DLSS 4 + MFG", rtTier: 2, note: "Entrada 1080p 60+ FPS con DLSS 4 ($450 US / $1.70M COP en Colombia). Conviene CPU PCIe 4.0." },
 
   // ── NVIDIA RTX 40 (Ada)
@@ -64,8 +65,8 @@ export const GPUS: Gpu[] = [
   // ── AMD RX 9000 (RDNA 4)
   { id: "rx-9070-xt", name: "RX 9070 XT", brand: "AMD", family: "RX 9000", year: 2025, vram: 16, bus: 256, memType: "GDDR6", tbp: 304, msrp: 599, streetUsd: 1045, fps1440: 116.5, measured: true, upscaler: "FSR 4", rtTier: 4, note: "En dic 2026 ronda $1,045 US (más barata en Amazon US que la RTX 5070 y con 16 GB VRAM)." },
   { id: "rx-9070", name: "RX 9070", brand: "AMD", family: "RX 9000", year: 2025, vram: 16, bus: 256, memType: "GDDR6", tbp: 220, msrp: 549, fps1440: 104, measured: true, upscaler: "FSR 4", rtTier: 4 },
-  { id: "rx-9060-xt-16", name: "RX 9060 XT 16GB", brand: "AMD", family: "RX 9000", year: 2025, vram: 16, bus: 128, memType: "GDDR6", tbp: 160, msrp: 349, streetUsd: 790, fps1440: 67, measured: true, upscaler: "FSR 4", rtTier: 3, note: "$719–$810 US · $13,419–$16,339 MXN en México (sin stock en tiendas revisadas de Colombia)." },
-  { id: "rx-9060-xt-8", name: "RX 9060 XT 8GB", brand: "AMD", family: "RX 9000", year: 2025, vram: 8, bus: 128, memType: "GDDR6", tbp: 150, msrp: 299, streetUsd: 750, fps1440: 61, measured: false, upscaler: "FSR 4", rtTier: 3, note: "Mismo chip que la de 16 GB, pero limitada por VRAM y demasiado cara en dic 2026." },
+  { id: "rx-9060-xt-16", name: "RX 9060 XT 16GB", brand: "AMD", family: "RX 9000", year: 2025, vram: 16, bus: 128, memType: "GDDR6", tbp: 160, msrp: 349, streetUsd: gpuOffers["rx-9060-xt-16"].cents / 100, fps1440: 67, measured: true, upscaler: "FSR 4", rtTier: 3, note: gpuOffers["rx-9060-xt-16"].edition+" · "+gpuOffers["rx-9060-xt-16"].sku },
+  { id: "rx-9060-xt-8", name: "RX 9060 XT 8GB", brand: "AMD", family: "RX 9000", year: 2025, vram: 8, bus: 128, memType: "GDDR6", tbp: 150, msrp: 299, streetUsd: gpuOffers["rx-9060-xt-8"].cents / 100, fps1440: 61, measured: false, upscaler: "FSR 4", rtTier: 3, note: gpuOffers["rx-9060-xt-8"].edition+" · "+gpuOffers["rx-9060-xt-8"].sku },
 
   // ── AMD RX 7000 (RDNA 3)
   { id: "rx-7800-xt", name: "RX 7800 XT", brand: "AMD", family: "RX 7000", year: 2023, vram: 16, bus: 256, memType: "GDDR6", tbp: 263, msrp: 499, fps1440: 84.7, measured: true, upscaler: "FSR 3.1", rtTier: 3 },

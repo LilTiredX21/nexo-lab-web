@@ -1,0 +1,622 @@
+"use client";
+import { offerFor } from "@/data/gpuOffers";
+import { Offer } from "./GpuOffers";
+import Link from "next/link";
+import Image from "next/image";
+import { useState, useRef } from "react";
+import { BUILDS, type BuildRoute, type PartRole } from "@/data/builds";
+import { CPUS } from "@/data/cpus";
+import { GPUS } from "@/data/gpus";
+import { markets, money, parseCost, type Region } from "@/lib/money";
+import {
+  Copy,
+  Market,
+  PriceField,
+  VideoLink,
+  Intro,
+  store,
+  useQuery,
+  useLocal,
+  guide,
+} from "./common";
+const routes = BUILDS.flatMap((b) => b.routes);
+const names = ["Entrada", "Equilibrio", "Alto rendimiento"];
+const labels: Record<string, string> = {
+  "t1-usada": "RX 6600 · Usada",
+  "t1-oferta": "RX 6600 XT · Oferta",
+  "t1-nuevo-cat": "RTX 3060 · Nueva",
+  "t2-ruta-a": "DDR4 · 16 GB de VRAM",
+  "t2-ruta-b": "DDR5 · AM5",
+  "t2-usada": "RX 6800 XT · Usada",
+  "t3-max": "AM5 · RX 9070 XT",
+  "t3-ahorro": "AM5 · RX 9060 XT",
+};
+const roles: Record<PartRole, string> = {
+  CPU: "Procesador",
+  GPU: "Gráfica",
+  BOARD: "Placa madre",
+  RAM: "Memoria",
+  SSD: "Almacenamiento",
+  PSU: "Fuente",
+  CASE: "Gabinete",
+};
+const usd: Record<string, number> = {
+  "t1-usada": 715,
+  "t1-nuevo-cat": 960,
+
+  "t2-usada": 1150,
+  "t3-max": 2179,
+};
+// Precios orientativos de las seis piezas restantes en USD (guía del 8 de diciembre).
+const baseUS: Record<string, [number, number]> = {
+  "t2-ruta-a": [731.5, 762.5],
+  "t2-ruta-b": [809, 813],
+  "t3-ahorro": [1140, 1149],
+};
+function estimate(r: BuildRoute, m: Region) {
+  const rest = baseUS[r.id],
+    offer = offerFor(r.gpuId);
+  if (m === "US" && offer && rest)
+    return (
+      rest
+        .map((n) => Math.round(n + offer.cents / 100).toLocaleString("en-US"))
+        .join("–") + " USD"
+    );
+
+  return money(
+    Math.round(
+      (m === "US" ? (usd[r.id] ?? r.budgetUsd) : r.budgetUsd) * markets[m].rate,
+    ),
+    m,
+  );
+}
+function gpuId(name: string) {
+  return /5060 Ti/.test(name)
+    ? "rtx-5060-ti-16"
+    : name
+        .match(/(?:RTX|RX) \d+(?: XT)?/i)?.[0]
+        .toLowerCase()
+        .replaceAll(" ", "-");
+}
+function cpuId(name: string) {
+  return CPUS.find((c) =>
+    name.toLowerCase().includes(c.name.toLowerCase().replace("core ", "")),
+  )?.id;
+}
+function makeParts(r: BuildRoute, choices: string, region: Region) {
+  return r.parts.map((part, i) => {
+    const opts = [part, ...(part.alternatives || [])].flatMap((p) =>
+      p.name.includes("RTX 3060 12 GB / AMD")
+        ? [
+            {
+              ...p,
+              name: "NVIDIA RTX 3060 12 GB (Usada)",
+              image: "/parts/rtx-3060.jpg",
+              prices: [],
+            },
+            {
+              ...p,
+              name: "AMD RX 6700 XT 12 GB (Usada)",
+              image: undefined,
+              prices: [],
+            },
+          ]
+        : [p],
+    );
+    const options = opts.map((p, j) => {
+      const id = !j
+        ? part.id
+        : part.role === "GPU"
+          ? gpuId(p.name)
+          : part.role === "CPU"
+            ? cpuId(p.name)
+            : undefined;
+      const blocked =
+        part.role === "CPU" &&
+        !!j &&
+        CPUS.find((c) => c.id === id)?.socket !==
+          CPUS.find((c) => c.id === r.cpuId)?.socket;
+      return {
+        ...p,
+        name: p.name
+          .replace(" (o RTX 5070 12 GB para RT/DLSS 4)", "")
+          .replace(" · o RTX 3070 usada", "")
+          .replace(" / o RTX 3080", ""),
+        id,
+        blocked,
+        reason: blocked
+          ? "Requiere cambiar la placa. Esta variante usa AM4."
+          : "",
+        note: "note" in p ? p.note : "",
+      };
+    });
+    const index = Number(choices[i]) || 0;
+    const choice = options[index] && !options[index].blocked ? index : 0;
+    const item = options[choice];
+    const ref = item.prices
+      .filter((p) => p.region === region)
+      .map((p) => p.label)
+      .join(" / ");
+    const mismatch =
+      part.role === "GPU" &&
+      region === "MX" &&
+      !choice &&
+      ["t1-oferta", "t3-max"].includes(r.id);
+    return {
+      ...item,
+      role: part.role,
+      options,
+      choice,
+      ref: mismatch
+        ? ""
+        : region === "MX" &&
+            r.id === "t3-max" &&
+            part.role === "GPU" &&
+            choice === 1
+          ? "MX ~$18,679–$19,599 (5070)"
+          : ref,
+      altRef: mismatch ? ref : "",
+    };
+  });
+}
+function readPrices(json: string): Record<string, string> {
+  try {
+    const obj = JSON.parse(json);
+    return obj && typeof obj === "object" ? obj : {};
+  } catch {
+    return {};
+  }
+}
+function download(text: string, id: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([text], { type: "text/plain;charset=utf-8" }),
+  );
+  a.download = "Nexo-" + id + ".txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+export function Builds({ saved = false }: { saved?: boolean }) {
+  const { q, update, region: market } = useQuery();
+  const stored = useLocal("saved");
+  const config = saved ? new URLSearchParams(stored) : q;
+  const region = saved
+    ? (Object.keys(markets).find((k) => k === config.get("pais")) as Region) ||
+      market
+    : market;
+  const r =
+    routes.find((t) => t.id === config.get("variante")) ??
+    routes.find((t) => t.id === "t2-ruta-a")!;
+  const tier = BUILDS.findIndex((b) => b.routes.includes(r));
+  const parts = makeParts(r, config.get("piezas") || "", region);
+  const choices = parts.map((p) => p.choice).join("");
+  const params = new URLSearchParams({
+    variante: r.id,
+    pais: region,
+    piezas: choices,
+  });
+  const url = guide + "?" + params + "#lista";
+  const [notice, setNotice] = useState("");
+  const [shared, setShare] = useState("");
+  const share = shared.endsWith(url) ? shared : "";
+  const key = "prices:" + region + ":" + r.id;
+  const json = useLocal(key);
+  const prices = readPrices(json);
+  const fields = parts.map((p) => p.role + "-" + p.choice);
+  const amounts = fields.map((k) => parseCost(prices[k] || "", region));
+  const total = amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const missing = amounts.filter((x) => !x).length;
+  const summary =
+    (missing ? "Subtotal" : "Total") +
+    " personal: " +
+    money(total, region) +
+    " · " +
+    missing +
+    " por cotizar";
+  const txt = [
+    "NEXO LAB · " + names[tier] + " · " + markets[region].name,
+    "Guía del 8 dic 2026 · " + labels[r.id],
+    ...parts.map(
+      (p, i) =>
+        roles[p.role] +
+        ": " +
+        p.name +
+        " | " +
+        (amounts[i]
+          ? money(amounts[i]!, region) + " (propio)"
+          : p.ref
+            ? "Referencia: " + p.ref
+            : "Por cotizar"),
+    ),
+    summary,
+    ...(region === "US" && offerFor(r.gpuId)
+      ? [offerFor(parts.find((p) => p.role === "GPU")?.id || "")?.url || ""]
+      : []),
+    "https://youtu.be/lcCBeWCqcSc",
+  ].join("\n");
+  const cpu = parts.find((p) => p.role === "CPU")!.id || r.cpuId;
+  const gpu = parts.find((p) => p.role === "GPU")!.id || r.gpuId;
+  const audit = new URLSearchParams({
+    cpu,
+    grafica: gpu,
+    memoria: String(r.ramGb),
+    res: r.res,
+    pais: region,
+    origen: r.id,
+    piezas: choices,
+  });
+  const detail = GPUS.find((g) => g.id === gpu);
+  const listRef = useRef<HTMLElement>(null);
+  function pick(id: string, piezas = "") {
+    setNotice("");
+    setShare("");
+    update({ variante: id, piezas, pais: region });
+    listRef.current?.focus({ preventScroll: true });
+    listRef.current?.scrollIntoView();
+  }
+  if (saved && !stored)
+    return (
+      <>
+        <Intro
+          tag="Biblioteca personal"
+          title="Mi PC"
+          text="Guarda una configuración desde Presupuestos para volver a ella en este navegador."
+        />
+        <Link className="btn primary" href="/presupuestos">
+          Elegir presupuesto →
+        </Link>
+      </>
+    );
+  return (
+    <>
+      {saved ? (
+        <Intro
+          tag="Guardada en este dispositivo"
+          title="Mi PC"
+          text={markets[region].name + " · " + labels[r.id]}
+        >
+          <Link className="btn" href={url}>
+            Editar selección →
+          </Link>
+        </Intro>
+      ) : (
+        <>
+          <div className="eyebrow">
+            <small className="accent">Guía / Dic 2026</small>
+            <VideoLink />
+          </div>
+          <div className="intro budget">
+            <div>
+              <h1>
+                Elige tu PC para jugar<em>.</em>
+              </h1>
+              <p>
+                Precios estimados en tu moneda. Elige una PC para ver las
+                piezas.
+              </p>
+            </div>
+            <Market />
+          </div>
+          <div className="grid cards">
+            {BUILDS.map((b, i) => {
+              const active = i === tier,
+                t = active ? r : b.routes[0],
+                items = active ? parts : makeParts(t, "", region);
+              const card = items.find((p) => p.role === "GPU")!,
+                processor = items.find((p) => p.role === "CPU")!;
+              const product = GPUS.find((g) => g.id === card.id);
+              const count = items.filter((p) => p.ref).length;
+              const customized = items.some((p) => p.choice);
+              return (
+                <button
+                  className="card"
+                  key={b.id}
+                  aria-pressed={active}
+                  onClick={() => pick(t.id, active ? choices : "")}
+                >
+                  <span className="row">
+                    <small>
+                      0{i + 1} / {names[i]}
+                    </small>
+                    <em>{active ? "✓" : "↘"}</em>
+                  </span>
+                  <strong className="res">{t.res}</strong>
+                  <span className="art">
+                    {card.image ? (
+                      <Image
+                        src={card.image}
+                        alt=""
+                        width={340}
+                        height={168}
+                        loading="eager"
+                        sizes="(max-width: 760px) 27vw, 320px"
+                        className={card.id === "rx-6600" ? "front" : ""}
+                      />
+                    ) : (
+                      <b>{product?.name}</b>
+                    )}
+                  </span>
+                  <strong>
+                    {product?.name.replace(" (Usada)", "") ||
+                      card.name.split("(")[0]}
+                    {/usad/i.test(card.name) ||
+                    (!card.choice && t.id.includes("usada"))
+                      ? " · Usada"
+                      : ""}
+                  </strong>
+                  <span className="spec">
+                    {CPUS.find((c) => c.id === processor.id)?.name} · {t.ramGb}{" "}
+                    GB{" "}
+                    {["t2-ruta-b", "t3-max", "t3-ahorro"].includes(t.id)
+                      ? "DDR5"
+                      : "DDR4"}
+                  </span>
+                  <span className="price">
+                    {customized ? "Base " : "≈ "}
+                    {estimate(t, region)}
+                  </span>
+                  <span className="warning">
+                    {count
+                      ? count + " de 7 con referencia local"
+                      : "Sin referencias locales"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="caption">
+            Guía del 8 dic 2026 ·{" "}
+            <Link href="/comparador#precios">
+              Precios de gráficas del 17 dic en EE. UU. ↗
+            </Link>{" "}
+            ·{" "}
+            {region === "US"
+              ? "Referencia en USD"
+              : "Conversión de referencia, 1 USD ≈ " +
+                money(markets[region].rate, region)}
+            . Equilibrio prioriza la gráfica con DDR4. Alto rendimiento usa AM5
+            y DDR5.
+          </p>
+        </>
+      )}
+      <section
+        ref={listRef}
+        className="box list"
+        tabIndex={-1}
+        id={saved ? "guardada" : "lista"}
+      >
+        <div className="row break">
+          <div>
+            <small className="accent">
+              0{tier + 1} / {names[tier]} · {r.res}
+            </small>
+            <h2>
+              {detail?.name} · {r.ramGb} GB RAM
+            </h2>
+          </div>
+          {!saved && (
+            <label>
+              Variante
+              <select value={r.id} onChange={(e) => pick(e.target.value)}>
+                {BUILDS[tier].routes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {labels[t.id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <p>
+          Configuración base ·{" "}
+          {region === "US" && baseUS[r.id]
+            ? estimate(r, region)
+            : r.budgetLabel.split(" · (")[0]}
+        </p>
+        <p className="caption">
+          {saved
+            ? "Edita la selección para cambiar piezas."
+            : "Elige alternativas y escribe tus precios para calcular tu total."}{" "}
+          Las referencias de la guía pueden incluir modelos similares. Verifica
+          medidas, BIOS, conectores y potencia antes de comprar.
+        </p>
+        <details className="variants">
+          <summary>Comparar las variantes de este nivel</summary>
+          <div className="grid">
+            {BUILDS[tier].routes.map((item) => (
+              <div key={item.id} className="summary">
+                <b>{labels[item.id]}</b>
+                <p>
+                  {CPUS.find((c) => c.id === item.cpuId)?.name} · {item.ramGb}{" "}
+                  GB RAM
+                </p>
+                <p>
+                  {GPUS.find((g) => g.id === item.gpuId)?.name} · {item.res}
+                </p>
+                <strong>≈ {estimate(item, region)}</strong>
+                <p>
+                  {region === "US" && baseUS[item.id]
+                    ? "Gráfica del 17 dic · otras piezas del 8 dic"
+                    : item.budgetLabel.split(" · (")[0]}
+                </p>
+                {!saved && item !== r && (
+                  <button onClick={() => pick(item.id)}>Ver variante</button>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+        <div className="parts">
+          {parts.map((p, i) => (
+            <article key={p.role} className="part" data-model={p.id}>
+              <div className="piece">
+                {p.image ? (
+                  <Image width={72} height={72} src={p.image} alt="" />
+                ) : (
+                  <b>{p.role}</b>
+                )}
+                <div>
+                  <Link href={"/academia?categoria=" + p.role + "&" + params}>
+                    {roles[p.role]} ↗
+                  </Link>
+                  <h3>{p.name}</h3>
+                  <p>{p.ref || "Por cotizar en " + markets[region].currency}</p>
+                  {p.role === "GPU" && p.id && (
+                    <Offer id={p.id} linkOnly={region === "US"} />
+                  )}
+                  {p.altRef && <p>Otro modelo · {p.altRef}</p>}
+                </div>
+              </div>
+              {!saved && p.options.length > 1 && (
+                <details>
+                  <summary>Alternativas ({p.options.length - 1})</summary>
+                  {p.options.map((opt, k) => (
+                    <div className="option" key={k}>
+                      <button
+                        disabled={opt.blocked}
+                        aria-pressed={p.choice === k}
+                        onClick={() => {
+                          const next = choices.split("");
+                          next[i] = String(k);
+                          update({
+                            piezas: next.join(""),
+                            variante: r.id,
+                            pais: region,
+                          });
+                          setShare("");
+                          setNotice("");
+                        }}
+                      >
+                        {opt.name}
+                      </button>
+                      <p>
+                        {opt.reason || opt.note}{" "}
+                        {opt.prices
+                          .filter((v) => v.region === region)
+                          .map((v) => v.label)
+                          .join(" ")}
+                      </p>
+                    </div>
+                  ))}
+                </details>
+              )}
+              <PriceField
+                label={"Mi precio · " + roles[p.role]}
+                value={prices[fields[i]] || ""}
+                region={region}
+                onChange={(v) => {
+                  if (
+                    !store(key, JSON.stringify({ ...prices, [fields[i]]: v }))
+                  )
+                    setNotice(
+                      "Habilita el almacenamiento para guardar importes.",
+                    );
+                }}
+              />
+            </article>
+          ))}
+        </div>
+        <div className="summary">
+          <small>{missing ? "Subtotal personal" : "Total personal"}</small>
+          <h2>{money(total, region)}</h2>
+          <p>
+            {missing
+              ? missing + " de 7 piezas por cotizar"
+              : "7 precios ingresados"}{" "}
+            · Solo se suman tus importes. Se guardan en este navegador.
+          </p>
+          <div className="actions">
+            {!saved && (
+              <button
+                className="primary"
+                onClick={() =>
+                  setNotice(
+                    store("saved", params.toString())
+                      ? "Selección guardada en Mi PC"
+                      : "No se pudo guardar",
+                  )
+                }
+              >
+                {stored && stored !== params.toString()
+                  ? "Reemplazar mi PC"
+                  : "Guardar en Mi PC"}
+              </button>
+            )}
+            {saved && (
+              <button
+                onClick={() => {
+                  if (
+                    confirm(
+                      "¿Quitar esta selección de Mi PC? Se conservarán tus precios locales.",
+                    )
+                  )
+                    store("saved", "");
+                }}
+              >
+                Quitar de Mi PC
+              </button>
+            )}
+            <button onClick={() => download(txt, r.id + "-" + region)}>
+              Descargar TXT ↓
+            </button>
+            <Copy label="Copiar lista" text={txt} />
+            <button
+              onClick={() => setShare(new URL(url, location.origin).href)}
+            >
+              Compartir
+            </button>
+          </div>
+          {share && (
+            <div className="share">
+              <p>
+                El enlace incluye la selección, sin precios personales. Un
+                enlace local solo funciona aquí.
+              </p>
+              <input
+                aria-label="Enlace de selección"
+                readOnly
+                value={share}
+                onFocus={(e) => e.target.select()}
+              />
+              <div className="actions">
+                <Copy text={share} />
+                <a
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={
+                    "https://wa.me/?text=" +
+                    encodeURIComponent("Mi PC de Nexo Lab · " + share)
+                  }
+                >
+                  WhatsApp ↗
+                </a>
+              </div>
+            </div>
+          )}
+          <span role="status">{notice}</span>
+        </div>
+        <div className="actions">
+          <Link className="btn" href={"/auditor?" + audit}>
+            Revisar esta PC →
+          </Link>
+          <Link
+            className="btn"
+            href={
+              "/comparador?a=" +
+              gpu +
+              "&b=" +
+              (gpu === "rtx-5060" ? "rx-9060-xt-16" : "rtx-5060") +
+              "&res=" +
+              r.res +
+              "&pais=" +
+              region
+            }
+          >
+            Comparar gráfica ↗
+          </Link>
+          <Link href="/guias/ram-y-grafica">DDR4 frente a DDR5 →</Link>
+        </div>
+      </section>
+    </>
+  );
+}
