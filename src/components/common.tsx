@@ -65,26 +65,29 @@ export function useQuery() {
   const region = regionOf(q.get("pais") || previous);
   return { q, update, region };
 }
-export function Market() {
+export function Market({ label = "País" }: { label?: string } = {}) {
   const { region, update } = useQuery();
   return (
     <label className="market">
       País
-      <select
-        aria-label="País"
-        value={region}
-        onChange={(e) => {
-          const pais = e.target.value;
-          update({ pais });
-          store("country", pais);
-        }}
-      >
-        {Object.entries(markets).map(([k, m]) => (
-          <option key={k} value={k}>
-            {m.name} · {m.currency}
-          </option>
-        ))}
-      </select>
+      <span className="countryControl">
+        <i aria-hidden="true" className={"flag flag" + region} />
+        <select
+          aria-label={label}
+          value={region}
+          onChange={(e) => {
+            const pais = e.target.value;
+            update({ pais });
+            store("country", pais);
+          }}
+        >
+          {Object.entries(markets).map(([k, m]) => (
+            <option key={k} value={k}>
+              {m.name} · {m.currency}
+            </option>
+          ))}
+        </select>
+      </span>
     </label>
   );
 }

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect } from "react";
 import { NexoMark } from "./NexoMark";
-import { guide, sections } from "./common";
+import { sections } from "./common";
 import { CHANNEL_VIDEOS } from "@/data/videos";
 import { SOURCES } from "@/data/sources";
 const links = [
@@ -141,67 +141,57 @@ export function Tools() {
 }
 export function Episodes() {
   return (
-    <div className="grid episodes">
-      {CHANNEL_VIDEOS.map((v, i) => (
-        <article className="box" key={v.id}>
-          <Link
-            href={
-              [
-                guide,
-                "/guias/fuente-y-ram?tema=psu-12v",
-                "/guias/procesador-y-grafica",
-              ][i]
-            }
-            className="cover"
-            aria-label={"Abrir " + v.title}
-          >
-            <span>0{3 - i}</span>
-            <Image
-              src={
-                "/parts/" +
-                ["rx-9070-xt.png", "corsair-rm750e.png", "ryzen-7-9800x3d.png"][
-                  i
-                ]
-              }
-              width={225}
-              height={145}
-              alt=""
-            />
-          </Link>
-          <small>Guía 0{3 - i}</small>
-          <h3>{v.title}</h3>
-          <p>{v.summary}</p>
-          <div className="actions">
+    <>
+      <Link href="/videos/04" className="featureFilm">
+        <span>
+          <small>04 · Próximamente</small>
+          <b>RTX 5060 Ti vs. RX 9060 XT</b>
+        </span>
+        <span>Ver precios y pruebas ↗</span>
+      </Link>
+      <div className="grid episodes">
+        {CHANNEL_VIDEOS.map((v, i) => (
+          <article className="box" key={v.id}>
             <Link
-              className="btn"
-              href={
-                [
-                  guide,
-                  "/guias/fuente-y-ram?tema=psu-12v",
-                  "/guias/procesador-y-grafica",
-                ][i]
-              }
+              href={"/videos/0" + (3 - i)}
+              className="cover"
+              aria-label={"Abrir " + v.title}
             >
-              {
-                [
-                  "Ver presupuestos",
-                  "Entender el riel +12 V",
-                  "Revisar componentes",
-                ][i]
-              }
+              <span>0{3 - i}</span>
+              <Image
+                src={
+                  "/parts/" +
+                  [
+                    "rx-9070-xt.png",
+                    "corsair-rm750e.png",
+                    "ryzen-7-9800x3d.png",
+                  ][i]
+                }
+                width={225}
+                height={145}
+                alt=""
+              />
             </Link>
-            <a
-              className="videoLink"
-              href={v.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span>▶</span> YouTube ↗
-            </a>
-          </div>
-        </article>
-      ))}
-    </div>
+            <small>Guía 0{3 - i}</small>
+            <h3>{v.title}</h3>
+            <p>{v.summary}</p>
+            <div className="actions">
+              <Link className="btn" href={"/videos/0" + (3 - i)}>
+                Abrir episodio
+              </Link>
+              <a
+                className="videoLink"
+                href={v.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>▶</span> YouTube ↗
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
   );
 }
 export function Footer() {
@@ -211,7 +201,7 @@ export function Footer() {
         <summary>Fuentes y referencias · diciembre 2026</summary>
         <p>
           <Link href="/comparador#precios">
-            Cinco gráficas · Newegg EE. UU. · 17 dic ↗
+            Cinco gráficas · precios por país · 17 dic ↗
           </Link>
           . Las demás referencias de la guía corresponden al 8 dic. Las
           referencias regionales son orientativas y no garantizan stock ni
@@ -231,7 +221,9 @@ export function Footer() {
         ))}
       </details>
       <div className="row">
-        <b>NX. &nbsp; NEXO LAB</b>
+        <Link href="/" className="brand">
+          <NexoMark /> NEXO LAB
+        </Link>
         <a
           href="https://www.youtube.com/@nexolabco21"
           target="_blank"

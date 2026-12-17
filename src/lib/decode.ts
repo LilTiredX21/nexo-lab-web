@@ -10,15 +10,16 @@ export type DecodeResult = {
   segments: Segment[];
   verdict: string;
   gpu?: Gpu;
+  variants?: Gpu[];
   cpu?: Cpu;
 };
 
 const compact = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-function findGpu(normalized: string) {
+function gpuOptions(normalized: string) {
   const key = compact(normalized);
-  return GPUS.find((g) => {
-    const name = compact(g.name);
+  return GPUS.filter((g) => {
+    const name = compact(g.name.replace(/\s*\(Usada\)/i,""));
     if (!name.startsWith(key)) return false;
     const rest = name.slice(key.length);
     return rest === "" || /^\d+GB$/.test(rest);
@@ -89,7 +90,7 @@ function decodeNvidia(m: RegExpMatchArray): DecodeResult {
         : tierN === 70
           ? "La gama más equilibrada para 1440p."
           : "Alta gama: solo vale la pena con monitor 1440p de alto refresco o 4K.";
-  return { kind: "GPU", brand: "NVIDIA", normalized, segments, verdict, gpu: findGpu(normalized) };
+  return { kind: "GPU", brand: "NVIDIA", normalized, segments, verdict };
 }
 
 // ───────────────────────── AMD Radeon
@@ -158,7 +159,7 @@ function decodeAmdGpu(m: RegExpMatchArray): DecodeResult {
         : t === 6
           ? "Buena para 1080p. Prefiere la versión de 16 GB si existe."
           : "Muy buena relación FPS por dólar para 1440p.";
-  return { kind: "GPU", brand: "AMD", normalized, segments, verdict, gpu: findGpu(normalized) };
+  return { kind: "GPU", brand: "AMD", normalized, segments, verdict };
 }
 
 // ───────────────────────── Intel Arc
@@ -184,7 +185,7 @@ function decodeArc(m: RegExpMatchArray): DecodeResult {
       { token: variant, label: "Variante", meaning: "Posición dentro de la gama (80 > 70 > 50)." },
     ],
     verdict: "Mucha VRAM por poco dinero. Necesita CPU moderna y Resizable BAR activado.",
-    gpu: findGpu(normalized),
+
   };
 }
 
@@ -283,7 +284,7 @@ function decodeCoreUltra(m: RegExpMatchArray): DecodeResult {
   };
 }
 
-export function decodeModel(input: string): DecodeResult | null {
+function decodeName(input: string): DecodeResult | null {
   const q = input.trim().replace(/\s+/g, " ");
   if (!q) return null;
   let m: RegExpMatchArray | null;
@@ -302,3 +303,14 @@ export function decodeModel(input: string): DecodeResult | null {
 }
 
 export const DECODE_EXAMPLES = ["RTX 5070 Ti", "RX 9060 XT", "Arc B580", "Ryzen 7 9800X3D", "Core i5-14400F", "Core Ultra 7 265K"];
+
+export function decodeModel(input:string):DecodeResult|null{
+ const capacities=Array.from(input.matchAll(/(?:^|[^0-9])(\d{1,3})\s*G(?:B)?\b/gi),m=>Number(m[1]))
+ const name=input.replace(/(\d{1,3})\s*G(?:B)?\b/gi,"").trim()
+ const result=decodeName(name)
+ if(!result||result.kind!=="GPU")return result
+ const variants=gpuOptions(result.normalized).sort((a,b)=>a.vram-b.vram)
+ const gpu=capacities.length===1?variants.find(g=>g.vram===capacities[0]):capacities.length===0&&variants.length===1?variants[0]:undefined
+ const verdict=!gpu&&variants.length?capacities.length===0?"Elige la memoria que figura en la caja o la ficha.":"La capacidad indicada no corresponde a una única ficha. Elige una versión del catálogo.":result.verdict
+ return {...result,verdict,gpu,variants,normalized:gpu?.name??result.normalized}
+}

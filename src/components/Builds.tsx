@@ -1,6 +1,8 @@
 "use client";
-import { offerFor } from "@/data/gpuOffers";
-import { Offer } from "./GpuOffers";
+import { quote } from "@/data/marketOffers";
+import { Tower } from "./Tower";
+import { Performance } from "./Performance";
+import { Offer, Product } from "./GpuOffers";
 import Link from "next/link";
 import Image from "next/image";
 import { useState, useRef } from "react";
@@ -55,13 +57,13 @@ const baseUS: Record<string, [number, number]> = {
 };
 function estimate(r: BuildRoute, m: Region) {
   const rest = baseUS[r.id],
-    offer = offerFor(r.gpuId);
-  if (m === "US" && offer && rest)
-    return (
-      rest
-        .map((n) => Math.round(n + offer.cents / 100).toLocaleString("en-US"))
-        .join("–") + " USD"
-    );
+    offer = quote(r.gpuId, m);
+  if (m === "ES") return "Por cotizar";
+  if (offer && rest)
+    return rest
+      .map((n) => money(Math.round(n * markets[m].rate + offer.cents / 100), m))
+      .map((amount, i) => (i ? amount : amount.split(" ")[0]))
+      .join("–");
 
   return money(
     Math.round(
@@ -206,12 +208,22 @@ export function Builds({ saved = false }: { saved?: boolean }) {
   const amounts = fields.map((k) => parseCost(prices[k] || "", region));
   const total = amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
   const missing = amounts.filter((x) => !x).length;
+  const cpu = parts.find((p) => p.role === "CPU")!.id || r.cpuId;
+  const gpu = parts.find((p) => p.role === "GPU")!.id || r.gpuId;
+  const partName = (role: PartRole) =>
+    parts.find((p) => p.role === role)?.name || "";
+  const listing = quote(gpu, region);
+  const gpuIndex = parts.findIndex((p) => p.role === "GPU");
+  const includeGpu =
+    !!listing && !listing.soldOut && !prices[fields[gpuIndex]]?.trim();
+  const combined = total + (includeGpu ? listing.cents / 100 : 0);
+  const pending = missing - Number(includeGpu);
   const summary =
-    (missing ? "Subtotal" : "Total") +
-    " personal: " +
-    money(total, region) +
+    (pending ? "Subtotal" : "Total") +
+    (includeGpu ? " con gráfica de referencia · " : " personal · ") +
+    money(combined, region) +
     " · " +
-    missing +
+    pending +
     " por cotizar";
   const txt = [
     "NEXO LAB · " + names[tier] + " · " + markets[region].name,
@@ -229,13 +241,9 @@ export function Builds({ saved = false }: { saved?: boolean }) {
             : "Por cotizar"),
     ),
     summary,
-    ...(region === "US" && offerFor(r.gpuId)
-      ? [offerFor(parts.find((p) => p.role === "GPU")?.id || "")?.url || ""]
-      : []),
+    quote(parts.find((p) => p.role === "GPU")?.id || "", region)?.url || "",
     "https://youtu.be/lcCBeWCqcSc",
   ].join("\n");
-  const cpu = parts.find((p) => p.role === "CPU")!.id || r.cpuId;
-  const gpu = parts.find((p) => p.role === "GPU")!.id || r.gpuId;
   const audit = new URLSearchParams({
     cpu,
     grafica: gpu,
@@ -246,6 +254,7 @@ export function Builds({ saved = false }: { saved?: boolean }) {
     piezas: choices,
   });
   const detail = GPUS.find((g) => g.id === gpu);
+  const baseQuote = quote(r.gpuId, region);
   const listRef = useRef<HTMLElement>(null);
   function pick(id: string, piezas = "") {
     setNotice("");
@@ -281,21 +290,33 @@ export function Builds({ saved = false }: { saved?: boolean }) {
         </Intro>
       ) : (
         <>
-          <div className="eyebrow">
-            <small className="accent">Guía / Dic 2026</small>
-            <VideoLink />
-          </div>
-          <div className="intro budget">
+          <div className="studio">
             <div>
+              <small className="accent">Presupuestos · Diciembre 2026</small>
               <h1>
-                Elige tu PC para jugar<em>.</em>
+                Elige tu PC
+                <br />
+                para jugar<em>.</em>
               </h1>
               <p>
-                Precios estimados en tu moneda. Elige una PC para ver las
-                piezas.
+                Tres configuraciones. Cambia piezas, estima los FPS y compara
+                precios en tu país.
               </p>
+              <div className="actions">
+                <Market />
+                <Link
+                  className="btn primary"
+                  href={"/comparador?pais=" + region + "#precios"}
+                >
+                  Precios de gráficas ↗
+                </Link>
+              </div>
             </div>
-            <Market />
+            <Tower tier={tier} label={detail?.name} />
+          </div>
+          <div className="row break selectBuild">
+            <h2>Elige tu nivel</h2>
+            <VideoLink />
           </div>
           <div className="grid cards">
             {BUILDS.map((b, i) => {
@@ -322,7 +343,10 @@ export function Builds({ saved = false }: { saved?: boolean }) {
                   </span>
                   <strong className="res">{t.res}</strong>
                   <span className="art">
-                    {card.image ? (
+                    {card.id &&
+                    (quote(card.id, region) || card.id === "rx-9070-xt") ? (
+                      <Product id={card.id} />
+                    ) : card.image ? (
                       <Image
                         src={card.image}
                         alt=""
@@ -352,7 +376,7 @@ export function Builds({ saved = false }: { saved?: boolean }) {
                       : "DDR4"}
                   </span>
                   <span className="price">
-                    {customized ? "Base " : "≈ "}
+                    {region === "ES" ? "" : customized ? "Base " : "≈ "}
                     {estimate(t, region)}
                   </span>
                   <span className="warning">
@@ -366,14 +390,16 @@ export function Builds({ saved = false }: { saved?: boolean }) {
           </div>
           <p className="caption">
             Guía del 8 dic 2026 ·{" "}
-            <Link href="/comparador#precios">
-              Precios de gráficas del 17 dic en EE. UU. ↗
+            <Link href={"/comparador?pais=" + region + "#precios"}>
+              Precios de gráficas del 17 dic en {markets[region].name} ↗
             </Link>{" "}
             ·{" "}
-            {region === "US"
-              ? "Referencia en USD"
-              : "Conversión de referencia, 1 USD ≈ " +
-                money(markets[region].rate, region)}
+            {region === "ES"
+              ? "Total pendiente de cotización"
+              : region === "US"
+                ? "Referencia en USD"
+                : "Estimaciones de la guía, 1 USD ≈ " +
+                  money(markets[region].rate, region)}
             . Equilibrio prioriza la gráfica con DDR4. Alto rendimiento usa AM5
             y DDR5.
           </p>
@@ -391,7 +417,7 @@ export function Builds({ saved = false }: { saved?: boolean }) {
               0{tier + 1} / {names[tier]} · {r.res}
             </small>
             <h2>
-              {detail?.name} · {r.ramGb} GB RAM
+              {detail?.name || partName("GPU")} · {r.ramGb} GB RAM
             </h2>
           </div>
           {!saved && (
@@ -409,10 +435,20 @@ export function Builds({ saved = false }: { saved?: boolean }) {
         </div>
         <p>
           Configuración base ·{" "}
-          {region === "US" && baseUS[r.id]
+          {region !== "ES" && baseUS[r.id]
             ? estimate(r, region)
-            : r.budgetLabel.split(" · (")[0]}
+            : region === "ES"
+              ? "Por cotizar"
+              : r.budgetLabel.split(" · (")[0]}
         </p>
+        {baseQuote && listing && gpu !== r.gpuId && (
+          <p className="accent">
+            Cambio de gráfica ·{" "}
+            {money(Math.abs(listing.cents - baseQuote.cents) / 100, region)}{" "}
+            {listing.cents > baseQuote.cents ? "más" : "menos"} frente a la
+            configuración base
+          </p>
+        )}
         <p className="caption">
           {saved
             ? "Edita la selección para cambiar piezas."
@@ -433,11 +469,16 @@ export function Builds({ saved = false }: { saved?: boolean }) {
                 <p>
                   {GPUS.find((g) => g.id === item.gpuId)?.name} · {item.res}
                 </p>
-                <strong>≈ {estimate(item, region)}</strong>
+                <strong>
+                  {region !== "ES" ? "≈ " : ""}
+                  {estimate(item, region)}
+                </strong>
                 <p>
-                  {region === "US" && baseUS[item.id]
+                  {region !== "ES" && baseUS[item.id]
                     ? "Gráfica del 17 dic · otras piezas del 8 dic"
-                    : item.budgetLabel.split(" · (")[0]}
+                    : region === "ES"
+                      ? "Completa los precios en EUR"
+                      : item.budgetLabel.split(" · (")[0]}
                 </p>
                 {!saved && item !== r && (
                   <button onClick={() => pick(item.id)}>Ver variante</button>
@@ -446,6 +487,33 @@ export function Builds({ saved = false }: { saved?: boolean }) {
             ))}
           </div>
         </details>
+        <Performance
+          cpu={cpu}
+          gpu={gpu}
+          tier={tier}
+          ram={r.ramGb}
+          res={r.res}
+          board={partName("BOARD")}
+          memory={partName("RAM")}
+          power={partName("PSU")}
+        />
+        <div className="liveTotal" aria-live="polite">
+          <div>
+            <small>
+              {pending ? "Subtotal" : "Total"}{" "}
+              {includeGpu ? "con gráfica de referencia" : "personal"}
+            </small>
+            <strong>{money(combined, region)}</strong>
+          </div>
+          <span>{pending ? pending + " por cotizar" : "7 de 7 piezas"}</span>
+          <a
+            className="btn"
+            href="#compartir"
+            onClick={() => setShare(new URL(url, location.origin).href)}
+          >
+            Compartir ↓
+          </a>
+        </div>
         <div className="parts">
           {parts.map((p, i) => (
             <article key={p.role} className="part" data-model={p.id}>
@@ -462,7 +530,7 @@ export function Builds({ saved = false }: { saved?: boolean }) {
                   <h3>{p.name}</h3>
                   <p>{p.ref || "Por cotizar en " + markets[region].currency}</p>
                   {p.role === "GPU" && p.id && (
-                    <Offer id={p.id} linkOnly={region === "US"} />
+                    <Offer id={p.id} linkOnly region={region} />
                   )}
                   {p.altRef && <p>Otro modelo · {p.altRef}</p>}
                 </div>
@@ -516,14 +584,21 @@ export function Builds({ saved = false }: { saved?: boolean }) {
             </article>
           ))}
         </div>
-        <div className="summary">
-          <small>{missing ? "Subtotal personal" : "Total personal"}</small>
-          <h2>{money(total, region)}</h2>
+        <div className="summary" id="compartir">
+          <small>
+            {pending ? "Subtotal" : "Total"}{" "}
+            {includeGpu ? "con gráfica de referencia" : "personal"}
+          </small>
+          <h2>{money(combined, region)}</h2>
           <p>
-            {missing
-              ? missing + " de 7 piezas por cotizar"
+            {pending
+              ? pending + " de 7 piezas por cotizar"
               : "7 precios ingresados"}{" "}
-            · Solo se suman tus importes. Se guardan en este navegador.
+            ·{" "}
+            {includeGpu
+              ? "Incluye la gráfica al precio publicado. Tu importe tiene prioridad."
+              : "Se suman tus importes."}{" "}
+            Se guardan en este navegador.
           </p>
           <div className="actions">
             {!saved && (

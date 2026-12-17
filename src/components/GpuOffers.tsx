@@ -1,63 +1,221 @@
-import { gpuOffers, offerFor, offerDate, usdPrice } from "@/data/gpuOffers";
+import { gpuOffers, offerDate } from "@/data/gpuOffers";
+import { price, quote } from "@/data/marketOffers";
+import { markets, type Region } from "@/lib/money";
+import { Market } from "./common";
+
 export function Offer({
   id,
+  region,
   linkOnly = false,
 }: {
   id: string;
+  region: Region;
   linkOnly?: boolean;
 }) {
-  const o = offerFor(id);
+  const o = quote(id, region);
   if (!o) return null;
   return (
     <p className="gpuQuote">
       <a target="_blank" rel="noopener noreferrer" href={o.url}>
-        {linkOnly ? "Ver " + o.sku : usdPrice(o.cents) + " · " + o.edition} ↗
+        {linkOnly ? "Ver ficha en " + o.seller : o.amount + " · " + o.edition} ↗
       </a>
       {!linkOnly && (
         <small>
-          EE. UU. · {offerDate} · {o.seller}
+          {markets[region].name} · {offerDate} · {o.source}
         </small>
       )}
     </p>
   );
 }
-export function QuoteList() {
+
+import {useQuery,Copy} from "./common";
+import Image from "next/image";
+import { otherStores } from "@/data/otherStores";
+import { GPUS } from "@/data/gpus";
+import { gpuFps, type Resolution } from "@/lib/estimate";
+
+export function Product({ id }: { id: string }) {
+  const file = id.replace(/-(8|16)$/, "");
+  if (!Object.hasOwn(gpuOffers, id) && file !== "rx-9070-xt") return null;
+  return (
+    <span className={"product pic-" + file}>
+      <Image
+        src={
+          file === "rtx-5060"
+            ? "/parts/rtx-5060-wolftech.webp"
+            : "/parts/" + file + ".png"
+        }
+        width={400}
+        height={400}
+        sizes="280px"
+        alt=""
+      />
+    </span>
+  );
+}
+export function Verdict({
+  a,
+  b,
+  region,
+  res,
+}: {
+  a: string;
+  b: string;
+  region: Region;
+  res: Resolution;
+}) {
+  const one = quote(a, region),
+    two = quote(b, region);
+  if (!one || !two) return null;
+  if (one.soldOut || two.soldOut)
+    return (
+      <p className="warning">
+        Una referencia está agotada. Introduce tus precios para evaluar las
+        ofertas disponibles.
+      </p>
+    );
+  const score = (id: string, cents: number) =>
+    gpuFps(GPUS.find((g) => g.id === id)!, res) / cents;
+  const x = score(a, one.cents),
+    y = score(b, two.cents),
+    gap = Math.round((Math.max(x, y) / Math.min(x, y) - 1) * 100);
+  return (
+    <div className="verdict">
+      <small>Recomendación NEXO · {res}</small>
+      <h3>
+        {gap < 3
+          ? "Empate en rendimiento por precio"
+          : (x > y ? one : two).model +
+            " · " +
+            gap +
+            " % más FPS por " +
+            (region === "ES" ? "euro" : region === "US" ? "dólar" : "peso")}
+      </h3>
+      {one.cents !== two.cents && (
+        <p>
+          {(one.cents < two.cents ? one : two).model} cuesta{" "}
+          <b>{price(Math.abs(one.cents - two.cents), region)} menos</b>.
+        </p>
+      )}
+      <p className="caption">
+        Estimación con los FPS de catálogo y los precios de referencia. Verifica
+        disponibilidad, envío y forma de pago.
+      </p>
+    </div>
+  );
+}
+export function QuoteList({ region }: { region: Region }) { const {update}=useQuery();
   return (
     <section className="box" id="precios">
-      <small className="accent">Nexo Lab / {offerDate}</small>
-      <h2>Las cinco gráficas del video</h2>
-      <p>
-        Precios publicados en Newegg EE. UU., sin sumar impuestos ni envío. Cada
-        enlace lleva a la ficha consultada. El precio y las existencias pueden
-        cambiar.
-      </p>
-      <div className="gpuOffers">
-        {Object.values(gpuOffers).map((o) => (
-          <a href={o.url} key={o.id} target="_blank" rel="noopener noreferrer">
-            <span>
-              <b>{o.model}</b>
-              <small>
-                {o.edition} · {o.sku}
-              </small>
-              {o.seller !== "Newegg" && (
-                <span className="warning">Vendedor externo · {o.seller}</span>
-              )}
-            </span>
-            <strong>{usdPrice(o.cents)} ↗</strong>
-          </a>
-        ))}
+      <small className="accent">
+        {markets[region].name} / Consulta del {offerDate}
+      </small>
+      <div className="row break">
+        <h2>Las cinco gráficas del video</h2>
+        <Market label="País de las ofertas" />
       </div>
-      <p>
-        La diferencia entre las dos ASUS Dual es de{" "}
-        {usdPrice(
-          gpuOffers["rtx-5060-ti-16"].cents - gpuOffers["rtx-5060-ti-8"].cents,
-        )}
-        . Entre las dos tarjetas de 16 GB hay{" "}
-        {usdPrice(
-          gpuOffers["rtx-5060-ti-16"].cents - gpuOffers["rx-9060-xt-16"].cents,
-        )}{" "}
-        a favor de la Radeon.
+      <p className="caption">
+        Precios publicados en {markets[region].currency}. Fotos de referencia.
+        Confirma la edición, el envío y las existencias en tienda.{" "}
+        {region === "AR" && "Las cuotas pueden costar más."}
+        {region === "US" && "Sin impuestos ni envío."}
       </p>
+      <div className="shelf">
+        {Object.keys(gpuOffers).map((id) => {
+          const o = quote(id, region)!,
+            [name, vram] = o.model.split(" · ");
+          const others = otherStores.filter(
+            (t) => t.id === id && t.region === region,
+          );
+          const target =
+            id === "rtx-5060-ti-16"
+              ? "rx-9060-xt-16"
+              : id === "rx-9060-xt-16"
+                ? "rtx-5060-ti-16"
+                : id === "rtx-5060"
+                  ? "rtx-5060-ti-8"
+                  : id.replace(/-8$/, "-16");
+          const status = o.soldOut
+            ? "Agotada"
+            : region === "AR" || region === "US"
+              ? "Confirmar stock"
+              : o.detail === "Con proveedor"
+                ? "Con proveedor"
+                : "Disponible al consultar";
+          return (
+            <article className="listing" key={id}>
+              <Product id={id} />
+              <div className="model">
+                <b>{name}</b>{" "}
+                <span
+                  className={"capacity " + (vram === "16 GB" ? "large" : "")}
+                >
+                  {vram}
+                </span>
+                <p>
+                  {o.edition} · {o.seller}
+                </p>
+<p>Consulta del {offerDate}</p>                {o.detail && o.detail !== status && <p>{o.detail}</p>}
+              </div>
+              <div className="offerCost">
+                <strong>{o.amount}</strong>
+                <p
+                  className={
+                    status.startsWith("Disponible") ? "accent" : "warning"
+                  }
+                >
+                  {status}
+                </p>
+              </div>
+              <div className="shop">
+                <a
+                  className="btn"
+                  href={o.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {o.soldOut ? "Ver ficha" : "Ver tienda"} ↗
+                </a>
+                <a onClick={event=>{if(location.pathname!=="/comparador"||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();update({a:id,b:target,tipo:"GPU",pais:region});location.hash="duelo";document.getElementById("duelo")?.scrollIntoView()}}
+                  className="btn"
+                  href={
+                    "/comparador?pais=" +
+                    region +
+                    "&a=" +
+                    id +
+                    "&b=" +
+                    target +
+                    "#duelo"
+                  }
+                >
+                  Comparar
+                </a>
+              </div>
+              <details className="report"><summary>Reportar precio incorrecto</summary><p>Copia la referencia y añade el precio que viste en un comentario del canal. El reporte se envía cuando publiques tu comentario.</p><div className="actions"><Copy label="Copiar referencia" text={["Precio por revisar",o.model,region,o.amount,o.seller,offerDate,o.url].join(" · ")}/><a href="https://www.youtube.com/@nexolabco21/videos" target="_blank" rel="noreferrer">Ir al canal ↗</a></div></details>{others.length > 0 && (
+                <details>
+                  <summary>Otra tienda · {others[0].seller}</summary>
+                  {others.map((t) => (
+                    <a
+                      key={t.url}
+                      href={t.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t.seller} · {t.edition} · {offerDate} · {price(t.cents, region)} ↗
+                    </a>
+                  ))}
+                </details>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      <Verdict
+        a="rx-9060-xt-16"
+        b="rtx-5060-ti-16"
+        region={region}
+        res="1440p"
+      />
     </section>
   );
 }

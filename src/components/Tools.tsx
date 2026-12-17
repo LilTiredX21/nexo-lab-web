@@ -1,6 +1,6 @@
 "use client";
-import { offerFor, usdPrice } from "@/data/gpuOffers";
-import { Offer, QuoteList } from "./GpuOffers";
+import { quote } from "@/data/marketOffers";
+import { Offer, QuoteList, Product, Verdict } from "./GpuOffers";
 import { useState } from "react";
 import Link from "next/link";
 import { CPUS, type Cpu } from "@/data/cpus";
@@ -231,7 +231,8 @@ export function Audit() {
               <p>
                 {cpu.name} + {gpu.name}
               </p>
-              <Offer id={gpu.id} />
+              {quote(gpu.id, region) && <Market />}
+              <Offer id={gpu.id} region={region} />
               <p>
                 Tope estimado del procesador · {Math.round(result.cpuLimit)} FPS
                 <br />
@@ -301,19 +302,19 @@ export function Audit() {
     </>
   );
 }
-function priceTag(x: Gpu | Cpu) {
-  const o = offerFor(x.id);
+function priceTag(x: Gpu | Cpu, region: Region) {
+  const o = quote(x.id, region);
   return o
-    ? usdPrice(o.cents) + " · 17 dic"
+    ? o.amount + (o.soldOut ? " · Agotada" : " · 17 dic")
     : x.streetUsd
       ? "US$" + x.streetUsd + " · 8 dic"
       : "—";
 }
-function measurements(a: Gpu | Cpu, b: Gpu | Cpu) {
+function measurements(a: Gpu | Cpu, b: Gpu | Cpu, region: Region) {
   const rows: [string, string | number, string | number][] = [
     ["Lanzamiento", a.year, b.year],
     ["Precio inicial (USD)", a.msrp, b.msrp],
-    ["EE. UU. · precio y fecha", priceTag(a), priceTag(b)],
+    ["Precio de referencia", priceTag(a, region), priceTag(b, region)],
   ];
   if ("gaming" in a && "gaming" in b)
     rows.push(
@@ -358,8 +359,7 @@ function Value({
   return (
     <section className="box">
       <div className="row break">
-        <h2>Rendimiento por precio</h2>
-        <Market />
+        <h2>Rendimiento por precio · {region}</h2>
       </div>
       <p>
         Usa dos cotizaciones de tu mercado para comparar lo que obtienes por el
@@ -413,7 +413,15 @@ export function Compare() {
             : "FPS estimados con calidad Ultra, sin reescalado."
         }
       >
-        <Copy />
+        <div className="actions">
+          <Market />
+          {!isCPU && (
+            <a className="btn" href="#precios">
+              Ver precios
+            </a>
+          )}
+          <Copy />
+        </div>
       </Intro>
       <div className="row break">
         <Options
@@ -431,7 +439,7 @@ export function Compare() {
           />
         )}
       </div>
-      <div className="split duo">
+      <div id="duelo" className="split duo">
         {[a, b].map((t, i) => (
           <article
             className={"box " + (metric(t) === Math.max(va, vb) ? "glow" : "")}
@@ -443,8 +451,9 @@ export function Compare() {
               value={t.id}
               change={(id) => update(i ? { b: id } : { a: id })}
             />
+            <Product id={t.id} />
             <h2>{t.name}</h2>
-            <Offer id={t.id} />
+            <Offer id={t.id} region={region} />
             <h3>
               {metric(t).toFixed(1)} {isCPU ? "puntos" : "FPS"}
             </h3>
@@ -453,7 +462,7 @@ export function Compare() {
                 style={{ width: (100 * metric(t)) / Math.max(va, vb) + "%" }}
               />
             </div>
-            {t.note && (
+            {t.note && !quote(t.id, region) && (
               <details>
                 <summary>Nota de catálogo</summary>
                 <p>{t.note}</p>
@@ -469,6 +478,7 @@ export function Compare() {
             : "Rendimiento similar"}{" "}
           · {isCPU ? "1080p" : res}
         </h3>
+        <Verdict a={a.id} b={b.id} region={region} res={res} />
         <table>
           <thead>
             <tr>
@@ -478,7 +488,7 @@ export function Compare() {
             </tr>
           </thead>
           <tbody>
-            {measurements(a, b).map(([k, x, y]) => (
+            {measurements(a, b, region).map(([k, x, y]) => (
               <tr key={k}>
                 <th>{k}</th>
                 <td>{x}</td>
@@ -489,7 +499,7 @@ export function Compare() {
         </table>
         <Method />
       </section>
-      {!isCPU && <QuoteList />}
+      {!isCPU && <QuoteList region={region} />}
       <Value
         key={region + a.id + b.id}
         region={region}

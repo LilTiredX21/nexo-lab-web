@@ -1,8 +1,8 @@
-import {offerLabel} from "./gpuOffers"
+import {priceTags} from "./marketOffers"
 export type PartRole = "CPU" | "GPU" | "BOARD" | "RAM" | "SSD" | "PSU" | "CASE";
 
 export type PriceTag = {
-  region: "US" | "CO" | "MX" | "AR" | "USADA";
+  region: "US" | "CO" | "MX" | "AR" | "ES" | "USADA";
   label: string;
   hi?: boolean;
 };
@@ -420,20 +420,13 @@ export const BUILDS: BuildPreset[] = [
             name: "AMD Radeon RX 9060 XT 16 GB GDDR6 (FSR 4 · RDNA 4)",
             id: "rx-9060-xt-16",
             image: "/parts/rx-9060-xt.png",
-            prices: [
-              { region: "US", label: offerLabel("rx-9060-xt-16"), hi: true },
-              { region: "MX", label: "MX ~$13,419–$16,339 (CyberPuerta/AMX)" },
-            ],
+            prices: priceTags("rx-9060-xt-16"),
             alternatives: [
               {
                 name: "NVIDIA GeForce RTX 5060 Ti 16 GB",
                 image: "/parts/rtx-5060-ti.png",
-                prices: [
-                  { region: "US", label: offerLabel("rtx-5060-ti-16") },
-                  { region: "CO", label: "CO ~$3.16M (Infoshop) – $4.30M (Tauret)" },
-                  { region: "MX", label: "MX ~$17,869–$19,239" },
-                ],
-                note: "Compara siempre tiendas: vimos >$1.1M COP de diferencia en el mismo modelo.",
+                prices: priceTags("rtx-5060-ti-16"),
+                note: "Comprueba la edición y la garantía de la tienda.",
               },
             ],
           },
@@ -545,11 +538,7 @@ export const BUILDS: BuildPreset[] = [
             name: "GeForce RTX 5060 8 GB GDDR7 (DLSS 4)",
             id: "rtx-5060",
             image: "/parts/rtx-5060.png",
-            prices: [
-              { region: "US", label: offerLabel("rtx-5060"), hi: true },
-              { region: "CO", label: "CO ~$2.32M–$2.37M" },
-              { region: "MX", label: "MX ~$8,299 (AMX) – $11.5K" },
-            ],
+            prices: priceTags("rtx-5060"),
           },
           {
             role: "SSD",
@@ -830,10 +819,7 @@ export const BUILDS: BuildPreset[] = [
             name: "AMD Radeon RX 9060 XT 16 GB",
             id: "rx-9060-xt-16",
             image: "/parts/rx-9060-xt.png",
-            prices: [
-              { region: "US", label: offerLabel("rx-9060-xt-16"), hi: true },
-              { region: "MX", label: "MX ~$13,419–$16,339" },
-            ],
+            prices: priceTags("rx-9060-xt-16"),
           },
           {
             role: "SSD",

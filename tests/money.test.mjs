@@ -30,3 +30,11 @@ test("evita sumar otra divisa", () => {
   assert.equal(parseCost("USD 200", "CO"), null);
   assert.equal(parseCost("MXN 99", "MX"), 99);
 });
+
+test("euros en España", () => {
+  assert.equal(regionOf("ES"), "ES");
+  assert.equal(parseCost("898,99 €", "ES"), 898.99);
+  assert.equal(parseCost("EUR 1.299,00", "ES"), 1299);
+  assert.equal(parseCost("$800", "ES"), null);
+  assert.equal(parseCost("800 €", "MX"), null);
+});

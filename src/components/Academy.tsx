@@ -1,9 +1,18 @@
 "use client";
+import { quote } from "@/data/marketOffers";
 import { Offer } from "./GpuOffers";
 import Link from "next/link";
 import { GLOSSARY_TERMS, GLOSSARY_CATEGORIES } from "@/data/glossary";
 import { decodeModel, DECODE_EXAMPLES } from "@/lib/decode";
-import { Copy, Intro, Options, VideoLink, sections, useQuery } from "./common";
+import {
+  Market,
+  Copy,
+  Intro,
+  Options,
+  VideoLink,
+  sections,
+  useQuery,
+} from "./common";
 const norm = (v: string) =>
   v
     .normalize("NFD")
@@ -141,7 +150,7 @@ export function Academy({ psu = false }: { psu?: boolean }) {
   );
 }
 export function Translator() {
-  const { q, update } = useQuery();
+  const { q, update, region } = useQuery();
   const value =
       (q.get("modelo") === " " ? "" : q.get("modelo")) ?? "RTX 5070 Ti",
     result = decodeModel(value),
@@ -187,7 +196,7 @@ export function Translator() {
             ))}
           </div>
           <p>{result.verdict}</p>
-          {part ? (
+          {result.variants && (result.variants.length>1||(!part&&result.variants.length)) ? <div className="actions variantsChoice">{result.variants.map(g=><button key={g.id} aria-pressed={g.id===part?.id} onClick={()=>update({modelo:g.name})}>{g.vram} GB</button>)}</div>:null}{part ? (
             <>
               <h3>{part.name}</h3>
               <p>
@@ -209,17 +218,26 @@ export function Translator() {
                     " W"}
               </p>
               <p>
-                Precio de lanzamiento · US$ {part.msrp}. {part.note}
+                Precio de lanzamiento · US$ {part.msrp}.{" "}
+                {!quote(part.id, region) && part.note}
               </p>
-              <Offer id={part.id} />
+              {quote(part.id, region) && <Market />}
+              <Offer id={part.id} region={region} />
               <Link
                 className="btn"
-                href={"/comparador?tipo=" + result.kind + "&a=" + part.id}
+                href={
+                  "/comparador?tipo=" +
+                  result.kind +
+                  "&pais=" +
+                  region +
+                  "&a=" +
+                  part.id
+                }
               >
                 Comparar modelo →
               </Link>
             </>
-          ) : (
+          ) : result.variants?.length ? null : (
             <p>
               Interpretación del nombre. No encontramos una ficha exacta en el
               catálogo.

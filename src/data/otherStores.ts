@@ -1,0 +1,42 @@
+export const otherStores = [
+  {
+    region: "ES",
+    id: "rtx-5060-ti-16",
+    seller: "PcComponentes",
+    edition: "ASUS Dual OC",
+    cents: 89995,
+    url: "https://www.pccomponentes.com/tarjeta-grafica-asus-dual-geforce-rtx-5060-ti-oc-edition-16gb-gddr7-reflex-2-rtx-ai-dlss4",
+  },
+  {
+    region: "CO",
+    id: "rx-9060-xt-16",
+    seller: "Speed Logic",
+    edition: "ASUS Prime OC · confirmar stock",
+    cents: 248500000,
+    url: "https://speedlogic.com.co/tienda/tarjetas-graficas/amd-tarjetas-graficas/tarjeta-de-video-asus-prime-amd-radeon-rx-9060xt-oc-3x-16-gigas/",
+  },
+  {
+    region: "AR",
+    id: "rtx-5060",
+    seller: "Xtreme PC",
+    edition: "Gigabyte Windforce OC · contado",
+    cents: 125170385,
+    url: "https://www.xtremepc.com.ar/product/placa-de-video-gigabyte-geforce-rtx-5060-windforce-oc-8g/",
+  },
+  {
+    region: "CO",
+    id: "rtx-5060",
+    seller: "Tauret",
+    edition: "MSI Gaming OC · en tránsito",
+    cents: 235000000,
+    url: "https://tauretcomputadores.com/product/tarjeta-grafica-msi-gaming-oc-geforce-rtx-5060-8gb-gddr7-doble-ventilador",
+  },
+  {
+    region: "MX",
+    id: "rx-9060-xt-8",
+    seller: "Ignite Store",
+    edition: "Sapphire Pulse · agotada",
+    cents: 729900,
+    url: "https://ignitestore.mx/producto/tarjeta-de-video-sapphire-pulse-amd-radeon-rx-9060-xt-8gb-gddr6-pci-express-5-0-128-bits-11350-04-20g",
+  },
+];

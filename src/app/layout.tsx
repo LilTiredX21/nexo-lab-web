@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./studio.css";
 import { Nav, Footer } from "@/components/NexoTerminal";
 const sans = localFont({
   src: "./space.woff2",
